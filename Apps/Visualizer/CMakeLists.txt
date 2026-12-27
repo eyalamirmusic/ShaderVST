@@ -1,12 +1,29 @@
 # The plugin and its editor without describeModule(), for the tests to link.
 add_library(shadervst-visualizer STATIC
-        PlaceholderView.cpp
+        AnalysisFeed.cpp
+        AudioTap.cpp
+        ControlGrid.cpp
+        ControlPanel.cpp
+        ControlParam.cpp
+        ParameterEdits.cpp
         VisualizerEditor.cpp
-        VisualizerPlugin.cpp)
+        VisualizerParams.cpp
+        VisualizerPlugin.cpp
+        VisualizerView.cpp)
+
+# Without a GPU only the platform's own 2D drawing can show a message.
+if (EACP_HAS_CONTEXT)
+    target_sources(shadervst-visualizer PRIVATE FallbackMessage.cpp)
+else ()
+    target_sources(shadervst-visualizer PRIVATE FallbackMessage-Default.cpp)
+endif ()
 
 target_include_directories(shadervst-visualizer PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(shadervst-visualizer PUBLIC MakeASoundPluginUI eacp-gpu)
+target_link_libraries(shadervst-visualizer PUBLIC
+        MakeASoundPluginUI
+        eacp-ui
+        shadervst-scenes)
 set_default_target_setting(shadervst-visualizer)
 
 makeasound_add_plugin(ShaderVST

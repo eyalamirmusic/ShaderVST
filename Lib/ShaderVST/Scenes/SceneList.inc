@@ -1,0 +1,15 @@
+// Every visualization, in the order they are offered. SHADERVST_SCENE(Name) needs
+// Scenes/<Name>/ to define: const ShaderVST::SceneInfo& ShaderVST::get<Name>Scene()
+
+SHADERVST_SCENE(Spectrum)
+SHADERVST_SCENE(Radial)
+SHADERVST_SCENE(Liquid)
+SHADERVST_SCENE(Terrain)
+SHADERVST_SCENE(Oscilloscope)
+SHADERVST_SCENE(HiFi)
+SHADERVST_SCENE(NeonAlley)
+SHADERVST_SCENE(Kaleidoscope)
+SHADERVST_SCENE(Ink)
+SHADERVST_SCENE(Galaxy)
+SHADERVST_SCENE(Kinetic)
+SHADERVST_SCENE(Tunnel)

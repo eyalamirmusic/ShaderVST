@@ -20,10 +20,16 @@ bool VisualizerPlugin::acceptsLayout(const BusLayout& proposed) const
            && proposed.midiInputs.empty() && proposed.midiOutputs.empty();
 }
 
-void VisualizerPlugin::prepare(const ProcessSpec&) {}
+void VisualizerPlugin::prepare(const ProcessSpec& spec)
+{
+    audioTap.setSampleRate(spec.sampleRate);
+}
 
 // The main output arrives holding the input.
-void VisualizerPlugin::process(ProcessContext&) noexcept {}
+void VisualizerPlugin::process(ProcessContext& context) noexcept
+{
+    audioTap.push(context.mainOutput());
+}
 
 OwningPointer<Editor> VisualizerPlugin::createEditor()
 {

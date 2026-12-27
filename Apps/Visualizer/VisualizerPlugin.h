@@ -1,13 +1,10 @@
 #pragma once
 
-#include <MakeASound/Plugin/MakeASoundPlugin.h>
+#include "AudioTap.h"
+#include "VisualizerParams.h"
 
 namespace ShaderVST
 {
-
-struct VisualizerParams : MakeASound::ParameterGroup
-{
-};
 
 struct VisualizerPlugin
     : MakeASound::StatePlugin<MakeASound::State<VisualizerParams>>
@@ -21,6 +18,8 @@ struct VisualizerPlugin
     void process(MakeASound::ProcessContext& context) noexcept override;
 
     MakeASound::OwningPointer<MakeASound::Editor> createEditor() override;
+
+    AudioTap audioTap;
 };
 
 } // namespace ShaderVST

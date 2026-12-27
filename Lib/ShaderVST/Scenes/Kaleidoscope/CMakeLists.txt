@@ -1,0 +1,1 @@
+shadervst_add_scene(Kaleidoscope SOURCES KaleidoscopeScene.cpp)

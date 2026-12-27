@@ -34,6 +34,8 @@ add_subdirectory(Lib/ShaderVST)
 
 if (SHADERVST_ENABLE_APPS AND EACP_HAS_GPU)
     add_subdirectory(Apps/Visualizer)
+    add_subdirectory(Apps/Snapshot)
+    add_subdirectory(Apps/ModelSnapshot)
 endif ()
 
 if (SHADERVST_ENABLE_TESTS)

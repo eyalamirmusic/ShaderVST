@@ -1,0 +1,9 @@
+shadervst_add_scene(Kinetic
+        SOURCES
+        BallOverlay.cpp
+        GridMotion.cpp
+        HallCamera.cpp
+        KineticHall.cpp
+        KineticScene.cpp
+        LIBRARIES
+        shadervst-models)

@@ -54,22 +54,52 @@ ssh studio 'cd Code/ShaderVST && export CPM_SOURCE_CACHE=$HOME/Code/ShaderVST-cp
   the tests link.
 - `ShaderVST`: the plugin's core, with `ShaderVST-Standalone`, `ShaderVST-VST3`,
   `ShaderVST-AU` (macOS) and `ShaderVST-CLAP` on it.
-- `ShaderVSTPluginTests`: the plugin's tests.
+- `ShaderVSTSnapshot`: draws a scene to a PNG, without a window or a host.
+- `ShaderVSTModelSnapshot`: draws and times a model alone, without its scene.
+- `ShaderVSTPluginTests`, and a suite per library, such as `ShaderVSTRenderTests`,
+  which covers every scene.
 
 The app is in `build/Apps/Visualizer`, the plug-ins in `build/VST3`, `build/AU`
-and `build/CLAP`.
+and `build/CLAP`, and the snapshot tools in `build/Apps/Snapshot` and
+`build/Apps/ModelSnapshot`.
+
+## Snapshots
+
+Look at every change to a picture, on the box under `box run`:
+
+```bash
+build/Apps/Snapshot/ShaderVSTSnapshot hifi out.png 4 1280 720 --set quality=Low
+build/Apps/ModelSnapshot/ShaderVSTModelSnapshot HiFi out.png --pose 1
+```
+
+The first plays synthetic stereo music for that many seconds, or `--wav file.wav`.
+`--list` prints every scene, control and palette.
 
 ## Layout
 
-- `Lib/ShaderVST/<Module>`: `Analysis`, `Render`, `Scenes` and `Controls`. A
-  subfolder with a `CMakeLists.txt` is added automatically. Name its target
-  `shadervst-<module>`.
-- `Apps/Visualizer`: `VisualizerPlugin`, `VisualizerEditor`, `VisualizerModule`
-  (`describeModule()`) and `PlaceholderView`, the shader drawn until there are
-  scenes. Included as `<Visualizer/...>`.
+- `Lib/ShaderVST/<Module>`: a subfolder with a `CMakeLists.txt` is added
+  automatically. Name its target `shadervst-<module>`.
+  - `Analysis`: the spectrum, waveform and onsets, on the GPU.
+  - `Controls`: what a knob is, and its values.
+  - `Render`: `Scene`, `Renderer`, the palettes, the shared look and `Loudness`.
+  - `Scenes`: a folder per visualization, and the registry made from
+    `SceneList.inc`.
+  - `Models`: `ModelStage`, which moves and draws the embedded `.glb` files.
+- `Apps/Visualizer`: the plugin, its parameters, editor and audio feed, and
+  `VisualizerModule` (`describeModule()`). Included as `<Visualizer/...>`.
+- `Apps/Snapshot` and `Apps/ModelSnapshot`: the snapshot tools.
 - `Tests`: the plugin's suite; `Tests/<Module>/CMakeLists.txt` adds a library's.
 - `Assets`: exported models, with their Blender sources in `Assets/src`.
 - `CMake`: CPM and one find module per dependency.
+
+## Parameters
+
+- `VisualizerParams` makes every host parameter from the scene registry and the
+  shared controls, so a scene's knobs are declared only in its scene.
+- Ids (`scene`, `palette`, `look.<id>`, `analysis.<id>`, `<scene id>.<id>`) are
+  saved in sessions: never change one after a release.
+- Never change the order of `SceneList.inc` after a release. Sessions save the
+  scene by its id, but a host automates it by its place in the list.
 
 ## Code style
 
@@ -83,5 +113,8 @@ and `build/CLAP`.
 
 ## Docs index
 
-`Docs/` is empty so far. List each file here as "read X when working on Y", and
-put detail there rather than in this file, which stays under 10 KB.
+Put detail in `Docs/` rather than in this file, which stays under 10 KB, and list
+each file here:
+
+- Read `Docs/AddingAScene.md` when adding or changing a visualization, its controls
+  or its shaders, and for `ShaderVSTSnapshot`, which draws one to a PNG.
