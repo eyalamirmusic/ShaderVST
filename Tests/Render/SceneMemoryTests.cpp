@@ -1,3 +1,5 @@
+#include "../Common/ModelledScenes.h"
+
 #include <Snapshot/SyntheticMusic.h>
 
 #include <ShaderVST/Render/Renderer.h>
@@ -258,6 +260,9 @@ auto tReopens = test("SceneMemory/aReleasedSceneDrawsTheSameWhenReopened") = []
     for (auto* scene: getScenes())
     {
         auto id = std::string {scene->id};
+
+        if (isModelled(id) && leavesOut(id))
+            continue;
 
         auto untouched = SceneSwitcher {};
         untouched.show(*scene);

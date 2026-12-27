@@ -120,7 +120,8 @@ buffers instead.
 - Load a model with `std::async` in `prepare()`, draw a plain frame until it is there,
   and never wait for it: the editor draws on the message thread. Override `isReady()`
   to say when, as `Scenes/HiFi` does. The picture fades in from then on, and the tests
-  and `ShaderVSTSnapshot` wait for it before the music starts.
+  and `ShaderVSTSnapshot` wait for it before the music starts. Add its id to
+  `Tests/Common/ModelledScenes.h`, which CI leaves out where it has no GPU.
 - `ShaderVSTSnapshot --benchmark [scene-id...] [--size WxH] [--frames N]
   [--set scene.control=value]` prints each scene's GPU time, and its longest frame among
   the first 10: far above the median, it is a hitch when the scene is chosen. Run it

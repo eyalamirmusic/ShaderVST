@@ -38,6 +38,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+Without a GPU, set `SHADERVST_SKIP_MODELLED_SCENES=1` to leave out the slowest tests.
+
 On Linux, install the packages listed in
 [the build workflow](.github/workflows/build.yml) first.
 

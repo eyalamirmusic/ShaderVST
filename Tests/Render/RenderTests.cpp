@@ -1,3 +1,5 @@
+#include "../Common/ModelledScenes.h"
+
 #include <Snapshot/HeadlessRenderer.h>
 
 #include <ShaderVST/Render/ShaderHelpers.h>
@@ -411,6 +413,10 @@ auto tScenes = test("Render/everySceneShowsSound") = []
     for (auto* scene: getScenes())
     {
         auto id = std::string {scene->id};
+
+        if (isModelled(id) && leavesOut(id))
+            continue;
+
         auto renderer = HeadlessRenderer {*scene, pictureWidth, pictureHeight};
         renderer.look.set("grain", 0.f);
         auto image = renderer.playMusic(0.7);
@@ -432,6 +438,9 @@ auto tExtremes = test("Render/everySceneSurvivesItsControlsAtTheirEnds") = []
 
     for (auto* scene: getScenes())
     {
+        if (isModelled(scene->id) && leavesOut(scene->id))
+            continue;
+
         auto renderer = HeadlessRenderer {*scene, pictureWidth, pictureHeight};
 
         for (auto isHighest: {false, true})

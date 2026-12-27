@@ -1,3 +1,5 @@
+#include "../Common/ModelledScenes.h"
+
 #include <ShaderVST/Models/ModelStage.h>
 #include <ShaderVST/Models/StageAssets.h>
 #include <ShaderVST/Models/StageLoading.h>
@@ -397,7 +399,7 @@ auto tCameras = test("ModelStage/blendsAndOrbitsCameras") = []
 
 auto tWalls = test("ModelStage/kineticWallsFaceTheHall") = []
 {
-    if (!canDraw())
+    if (!canDraw() || leavesOut("kineticWallsFaceTheHall"))
         return;
 
     constexpr auto quarterTurn = 1.5707963f;
@@ -445,6 +447,9 @@ auto tSteps = test("ModelStage/loadsInStepsAndDrawsTheSame") = []
           Case {"Kinetic.glb", makeKineticLook(StageQuality::Low)},
           Case {"NeonAlley.glb", makeNeonAlleyLook(StageQuality::Low)}})
     {
+        if (file != "HiFi.glb" && leavesOut(file))
+            continue;
+
         auto steadyLook = makeSteadyLook(look);
         auto model = *importStageModel(file).model;
         auto inSteps = ModelStage {model, steadyLook, ModelStage::Start::InSteps};
