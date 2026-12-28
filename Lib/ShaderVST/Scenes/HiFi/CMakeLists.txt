@@ -4,4 +4,6 @@ shadervst_add_scene(HiFi
         HiFiScene.cpp
         HiFiStage.cpp
         LIBRARIES
-        shadervst-models)
+        shadervst-models
+        SHADER_SETS
+        HiFiShaderSet.cpp)

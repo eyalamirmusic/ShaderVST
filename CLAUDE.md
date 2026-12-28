@@ -56,8 +56,11 @@ ssh studio 'cd Code/ShaderVST && export CPM_SOURCE_CACHE=$HOME/Code/ShaderVST-cp
   `ShaderVST-AU` (macOS) and `ShaderVST-CLAP` on it.
 - `ShaderVSTSnapshot`: draws a scene to a PNG, without a window or a host.
 - `ShaderVSTModelSnapshot`: draws and times a model alone, without its scene.
+- `shadervst-scenes-shaders`: the one tool that compiles every shader at build time,
+  for `shadervst-scenes` to embed.
 - `ShaderVSTPluginTests`, and a suite per library, such as `ShaderVSTRenderTests`,
-  which covers every scene.
+  which covers every scene. `ShaderVSTPrecompiledShaderTests` fails for a shader that
+  is missing from its `EACP_SHADER_SET()` and so compiles at run time.
 
 The app is in `build/Apps/Visualizer`, the plug-ins in `build/VST3`, `build/AU`
 and `build/CLAP`, and the snapshot tools in `build/Apps/Snapshot` and

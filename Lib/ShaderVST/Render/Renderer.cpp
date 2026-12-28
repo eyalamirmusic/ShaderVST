@@ -16,9 +16,6 @@ constexpr auto fadeInSeconds = 0.35;
 // Where a level reads 1, after the tilt. Loudly mastered music just reaches it.
 constexpr auto topDecibels = -16.0;
 
-constexpr auto analyzerOptions =
-    AnalyzerOptions {.minFrequency = 30.0, .maxFrequency = 16000.0};
-
 float getFadeIn(double seconds)
 {
     auto progress = static_cast<float>(std::min(seconds / fadeInSeconds, 1.0));
@@ -28,7 +25,7 @@ float getFadeIn(double seconds)
 
 Renderer::Renderer(int outputSampleCount, Device& deviceToUse)
     : device(deviceToUse)
-    , analyzer(analyzerOptions, device)
+    , analyzer(rendererAnalyzerOptions, device)
     , postProcess(device, outputSampleCount)
 {
     applyAnalysis({Analysis::getControls(), {}});
@@ -45,6 +42,12 @@ bool Renderer::isSceneReady() const
 {
     auto found = scenes.find(currentScene);
     return found != scenes.end() && found->second->isReady();
+}
+
+bool Renderer::isSceneLoaded() const
+{
+    auto found = scenes.find(currentScene);
+    return found != scenes.end() && found->second->canRelease();
 }
 
 const std::optional<Texture>& Renderer::getSceneTexture() const noexcept

@@ -64,6 +64,9 @@ public:
     // render(). It becomes true by itself, without drawing.
     bool isSceneReady() const;
 
+    // Whether it loads nothing any more, also not a replacement for what it shows.
+    bool isSceneLoaded() const;
+
     // The last scene drawn, in linear light before the post-processing.
     const std::optional<eacp::GPU::Texture>& getSceneTexture() const noexcept;
 

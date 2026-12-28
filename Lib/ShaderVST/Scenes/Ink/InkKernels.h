@@ -8,9 +8,6 @@ namespace ShaderVST::Ink
 {
 using namespace eacp::GPU;
 
-inline constexpr auto linearClamp =
-    TextureSampling {TextureFilter::Linear, TextureAddressMode::Clamp};
-
 inline constexpr auto fastestFlow = 3.f;
 
 inline Float getBell(const Float& distance, const Float& width)
@@ -122,8 +119,12 @@ struct FlowKernel : ComputeProgram
 // What the sound does at a place.
 struct SoundKernel : FlowKernel
 {
-    explicit SoundKernel(const Analyzer& analyzer)
-        : numBands(analyzer.getOptions().numBands)
+    explicit SoundKernel(int numBandsToUse)
+        : numBands(numBandsToUse)
+    {
+    }
+
+    void listenTo(const Analyzer& analyzer)
     {
         levels = analyzer.getLevels();
         energies = analyzer.getEnergies();
@@ -362,8 +363,8 @@ struct CurlKernel final : FlowKernel
 
 struct ForceKernel final : SoundKernel
 {
-    explicit ForceKernel(const Analyzer& analyzer)
-        : SoundKernel(analyzer)
+    explicit ForceKernel(int numBandsToUse)
+        : SoundKernel(numBandsToUse)
     {
         velocity.sampling = linearClamp;
         curl.sampling = linearClamp;
@@ -476,8 +477,8 @@ struct ForceKernel final : SoundKernel
 
 struct DivergenceKernel final : SoundKernel
 {
-    explicit DivergenceKernel(const Analyzer& analyzer)
-        : SoundKernel(analyzer)
+    explicit DivergenceKernel(int numBandsToUse)
+        : SoundKernel(numBandsToUse)
     {
         velocity.sampling = linearClamp;
         compile();
@@ -593,8 +594,8 @@ struct ProjectKernel final : FlowKernel
 // Dye to add: density, density times colour, and glow.
 struct EmissionKernel final : SoundKernel
 {
-    explicit EmissionKernel(const Analyzer& analyzer)
-        : SoundKernel(analyzer)
+    explicit EmissionKernel(int numBandsToUse)
+        : SoundKernel(numBandsToUse)
     {
         compile();
     }

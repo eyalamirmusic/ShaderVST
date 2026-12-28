@@ -59,6 +59,16 @@ void HeadlessRenderer::applySetting(const std::string& setting)
 
 void HeadlessRenderer::waitUntilReady()
 {
+    waitUntil(&Renderer::isSceneReady);
+}
+
+void HeadlessRenderer::waitUntilLoaded()
+{
+    waitUntil(&Renderer::isSceneLoaded);
+}
+
+void HeadlessRenderer::waitUntil(bool (Renderer::*isDone)() const)
+{
     if (!renderer)
         drawAgain();
 
@@ -66,7 +76,7 @@ void HeadlessRenderer::waitUntilReady()
         return;
 
     // Scenes load on this thread's timers.
-    if (!eacp::Threads::runEventLoopUntil([&] { return renderer->isSceneReady(); },
+    if (!eacp::Threads::runEventLoopUntil([&] { return ((*renderer).*isDone)(); },
                                           longestLoad))
         throw std::runtime_error("The scene is still loading after a minute: "
                                  + std::string {scene.id});

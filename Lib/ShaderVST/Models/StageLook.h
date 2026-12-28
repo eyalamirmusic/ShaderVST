@@ -34,8 +34,10 @@ struct StageLook
 
 bool canTraceStageRays();
 
-StageLook makeHiFiLook(StageQuality quality);
+StageLook makeHiFiLook(StageQuality quality,
+                       bool canTraceRays = canTraceStageRays());
 StageLook makeKineticLook(StageQuality quality);
-StageLook makeNeonAlleyLook(StageQuality quality);
+StageLook makeNeonAlleyLook(StageQuality quality,
+                            bool canTraceRays = canTraceStageRays());
 
 } // namespace ShaderVST

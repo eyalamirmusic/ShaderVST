@@ -5,4 +5,7 @@ shadervst_add_scene(NeonAlley
         NeonAlleyScene.cpp
         NeonSigns.cpp
         LIBRARIES
-        shadervst-models)
+        shadervst-models
+        SHADER_SETS
+        AlleyModel.cpp
+        NeonAlleyShaderSet.cpp)

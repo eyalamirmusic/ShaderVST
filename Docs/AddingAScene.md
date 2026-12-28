@@ -8,10 +8,13 @@ example.
 1. Create `Lib/ShaderVST/Scenes/<Name>/CMakeLists.txt`:
 
    ```cmake
-   shadervst_add_scene(<Name> SOURCES <Name>Scene.cpp)
+   shadervst_add_scene(<Name>
+           SOURCES <Name>Scene.cpp
+           SHADER_SETS <Name>ShaderSet.cpp)
    ```
 
-   `LIBRARIES some-library` links more, such as a model renderer.
+   `LIBRARIES some-library` links more, such as a model renderer. `SHADER_SETS` is
+   explained under "Precompiled shaders".
 
 2. In `<Name>Scene.cpp`, define the controls, the scene and its description:
 
@@ -83,6 +86,61 @@ example.
 - `frame.pixelScale` is pixels per point. Multiply line widths and sizes by it.
 - `Uniform<...>` members need `using namespace eacp::GPU` at namespace scope.
 - Name the analyzer's type only as `Analyzer`, from `Render/Analyzer.h`.
+
+## Precompiled shaders
+
+Every shader is compiled at build time and embedded. One that is not listed still
+works, but compiles from source when the scene is first drawn, without a word.
+
+1. Put the shaders in a header beside the scene, in `namespace ShaderVST::<Name>`: an
+   anonymous namespace in the scene's source is out of reach of the set.
+2. List each one in `<Name>ShaderSet.cpp`, which goes in `SHADER_SETS` and not in
+   `SOURCES`:
+
+   ```cpp
+   EACP_SHADER_SET()
+   {
+       visit<PlainShader, OtherKernel>();
+       visit<BandsShader>(rendererAnalyzerOptions.numBands);
+   }
+   ```
+
+3. A blob is found by the shader's generated text, so constructor arguments must be
+   the ones the scene uses. Take both from one constant, such as
+   `rendererAnalyzerOptions` in `Render/Analyzer.h`, and list every variant the
+   controls can choose. Blending, formats and sample counts do not matter.
+4. A scene with a model also lists the variants of eacpmodels' `PbrShader` it draws.
+   D3D12 has a shader for each, by material, instancing and lighting, and eacpmodels
+   precompiles only those of its own demos. `Models/StageVariants.h` finds the rest in
+   the `.glb` and the look, so a changed model needs no edit:
+
+   ```cpp
+   auto model = requireStageModel("Name.glb");
+
+   for (auto canTraceRays: {false, true})
+   {
+       auto look = makeNameLook(StageQuality::High, canTraceRays);
+       visitWithOverrides<PbrShader>(findStageVariants(model, look));
+   }
+   ```
+
+   If the scene changes the model's materials or nodes first, do the same here, as
+   `NeonAlleyShaderSet.cpp` does.
+5. Run `ShaderVSTPrecompiledShaderTests`. It draws each scene and names every shader
+   that was compiled from source. Only Windows notices a missing variant.
+
+The shared shaders are listed the same way, in `Analysis/AnalysisShaderSet.cpp`,
+`Render/RenderShaderSet.cpp` and `Apps/Visualizer/EditorShaderSet.cpp`.
+
+One tool, `shadervst-scenes-shaders`, compiles every set, and `shadervst-scenes` embeds
+the result. `shadervst_precompile_shaders()` in `Scenes/CMakeLists.txt` adds a set to
+it: never call `eacp_add_precompiled_shaders()` again, which makes another target. All
+the sets share one executable, so two shaders of the same name need different
+namespaces, or one silently replaces the other.
+
+A program that does not link `shadervst-scenes`, such as `ShaderVSTAnalysisTests`,
+compiles our shaders from source. So does every program without Apple's Metal toolchain
+or with `EACP_PRECOMPILE_SHADERS=OFF`, and ctest then reports the suite as skipped.
 
 ## Sound on the GPU
 

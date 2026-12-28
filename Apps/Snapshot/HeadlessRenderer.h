@@ -32,6 +32,10 @@ public:
     // all it needs. Throws if that takes a minute. Playing calls it first.
     void waitUntilReady();
 
+    // Also for what a scene loads while it already draws, such as another quality of
+    // its model. That starts with the first frame that is played after the change.
+    void waitUntilLoaded();
+
     // Draws every frame in between and returns the last. At least one frame.
     eacp::Graphics::Image playMusic(double seconds);
     eacp::Graphics::Image playSilence(double seconds);
@@ -51,6 +55,7 @@ private:
     void render(eacp::GPU::Frame& frame) override;
     void deviceRestored() override { renderer.reset(); }
 
+    void waitUntil(bool (Renderer::*isDone)() const);
     eacp::Graphics::Image play(double seconds, bool withMusic);
 
     const SceneInfo& scene;

@@ -15,6 +15,9 @@ inline constexpr auto domainScale = 1.08f;
 
 inline constexpr auto stepSeconds = 1.f / 60.f;
 
+inline constexpr auto linearClamp = eacp::GPU::TextureSampling {
+    eacp::GPU::TextureFilter::Linear, eacp::GPU::TextureAddressMode::Clamp};
+
 struct SimulationSettings
 {
     // 0 is a line, 1 a ring and 2 the corners.

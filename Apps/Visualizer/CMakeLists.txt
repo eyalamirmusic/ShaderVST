@@ -26,6 +26,8 @@ target_link_libraries(shadervst-visualizer PUBLIC
         shadervst-scenes)
 set_default_target_setting(shadervst-visualizer)
 
+shadervst_precompile_shaders(SOURCES EditorShaderSet.cpp LINK eacp-ui)
+
 makeasound_add_plugin(ShaderVST
         FORMATS Standalone VST3 AU CLAP
         OUTPUT_NAME "ShaderVST"

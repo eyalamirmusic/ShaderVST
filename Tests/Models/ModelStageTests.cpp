@@ -3,6 +3,9 @@
 #include <ShaderVST/Models/ModelStage.h>
 #include <ShaderVST/Models/StageAssets.h>
 #include <ShaderVST/Models/StageLoading.h>
+#include <ShaderVST/Models/StageVariants.h>
+
+#include <EACPModelsRender/PbrBinding.h>
 
 #include <eacp/Core/Threads/EventLoop.h>
 #include <eacp/GPU/Codegen/PackedScalars.h>
@@ -158,6 +161,31 @@ auto tImports = test("StageAssets/bothModelsAreEmbedded") = []
     check(importStageModel("HiFi.glb").model.has_value());
     check(importStageModel("Kinetic.glb").model.has_value());
     check(!importStageModel("Missing.glb").model.has_value());
+};
+
+auto tMaterialFeatures =
+    test("StageVariants/describeEachMaterialAsTheRendererDoes") = []
+{
+    if (!canDraw())
+        return;
+
+    for (const auto* file: {"HiFi.glb", "Kinetic.glb", "NeonAlley.glb"})
+    {
+        auto model = requireStageModel(file);
+        auto uploaded = EACPModels::Render::GpuModel::upload(model);
+        check(uploaded.materials.size() == model.materials.size());
+
+        for (auto i = 0; i < uploaded.materials.size(); ++i)
+        {
+            auto drawn = EACPModels::Render::pbrFeaturesFor(
+                uploaded,
+                uploaded.materials[i],
+                {},
+                eacp::GPU::PixelFormat::RGBA16Float);
+            check(getMaterialFeatures(model, model.materials[i]) == drawn,
+                  std::string {file} + ": " + model.materials[i].name);
+        }
+    }
 };
 
 auto tHiFiNames = test("ModelStage/resolvesHiFiNames") = []

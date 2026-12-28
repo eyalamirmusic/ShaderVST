@@ -116,7 +116,7 @@ bool canTraceStageRays()
     return device.isValid() && device.supportsRayQueries();
 }
 
-StageLook makeHiFiLook(StageQuality quality)
+StageLook makeHiFiLook(StageQuality quality, bool canTraceRays)
 {
     auto look = StageLook {};
     look.environment =
@@ -140,7 +140,7 @@ StageLook makeHiFiLook(StageQuality quality)
         .farPlane = 20.f,
         .radianceClamp = 4.f};
 
-    if (quality == StageQuality::High && canTraceStageRays())
+    if (quality == StageQuality::High && canTraceRays)
     {
         traceRays(look.options, 0.12f, 3.f);
         look.options.reflectionProbe = false;
@@ -168,7 +168,7 @@ StageLook makeKineticLook(StageQuality quality)
     return look;
 }
 
-StageLook makeNeonAlleyLook(StageQuality quality)
+StageLook makeNeonAlleyLook(StageQuality quality, bool canTraceRays)
 {
     auto look = StageLook {};
     look.environment = makePanelRoom(
@@ -191,7 +191,7 @@ StageLook makeNeonAlleyLook(StageQuality quality)
         .farPlane = 60.f,
         .radianceClamp = 1.5f};
 
-    if (quality == StageQuality::High && canTraceStageRays())
+    if (quality == StageQuality::High && canTraceRays)
         traceRays(look.options, 0.5f, 8.f);
 
     return look;

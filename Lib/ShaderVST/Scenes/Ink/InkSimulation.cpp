@@ -21,10 +21,14 @@ int roundToMultipleOf16(float value)
 struct Simulation::Kernels
 {
     explicit Kernels(const Analyzer& analyzer)
-        : force(analyzer)
-        , divergence(analyzer)
-        , emission(analyzer)
+        : force(analyzer.getOptions().numBands)
+        , divergence(analyzer.getOptions().numBands)
+        , emission(analyzer.getOptions().numBands)
     {
+        force.listenTo(analyzer);
+        divergence.listenTo(analyzer);
+        emission.listenTo(analyzer);
+
         startDye.prepare();
         clear.prepare();
         advectVelocity.prepare();

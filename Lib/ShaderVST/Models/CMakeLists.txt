@@ -5,9 +5,11 @@ endif ()
 add_library(shadervst-models STATIC
         ModelStage.cpp
         ModelUpload.cpp
+        RepeatedNodes.cpp
         StageAssets.cpp
         StageLoading.cpp
         StageLook.cpp
+        StageVariants.cpp
         StageWarmUp.cpp)
 
 target_include_directories(shadervst-models PUBLIC

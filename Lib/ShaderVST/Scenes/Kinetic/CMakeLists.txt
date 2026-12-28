@@ -6,4 +6,6 @@ shadervst_add_scene(Kinetic
         KineticHall.cpp
         KineticScene.cpp
         LIBRARIES
-        shadervst-models)
+        shadervst-models
+        SHADER_SETS
+        KineticShaderSet.cpp)

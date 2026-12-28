@@ -1,5 +1,7 @@
 #include "ModelStage.h"
 
+#include "RepeatedNodes.h"
+
 #include <EACPModels/Animation/Hierarchy.h>
 #include <EACPModels/Scene/PunctualLights.h>
 #include <EACPModels/Scene/SceneBuilding.h>
@@ -16,19 +18,11 @@ namespace GPU = eacp::GPU;
 
 namespace
 {
-constexpr auto fewestInstances = 16;
-
 Vec3 scaled(const Vec3& value, float scale, const Vec3& tint)
 {
     return {value.x * tint.x * scale,
             value.y * tint.y * scale,
             value.z * tint.z * scale};
-}
-
-bool drawsMeshAlone(const Node& node)
-{
-    return node.meshIndex >= 0 && node.parent < 0 && node.children.empty()
-           && node.skinIndex < 0 && node.weights.empty() && node.instances.empty();
 }
 
 Vector<int> findLightNodes(const Model& model)
@@ -170,17 +164,10 @@ bool ModelStage::isValid() const
 
 void ModelStage::groupRepeatedNodes()
 {
-    auto nodesOfMesh = Vector<Vector<int>> {};
-    nodesOfMesh.resize(model.meshes.size());
     instanceOfNode.resize(model.nodes.size());
 
-    for (auto i = 0; i < model.nodes.size(); ++i)
-        if (drawsMeshAlone(model.nodes[i]))
-            nodesOfMesh[model.nodes[i].meshIndex].add(i);
-
-    for (const auto& members: nodesOfMesh)
-        if (members.size() >= fewestInstances)
-            addGroup(members);
+    for (const auto& members: findRepeatedNodes(model))
+        addGroup(members);
 
     for (const auto& node: model.nodes)
         restLocals.add(node.local);
