@@ -1,6 +1,7 @@
 # The plugin and its editor without describeModule(), for the tests to link.
 add_library(shadervst-visualizer STATIC
         AnalysisFeed.cpp
+        ArcKnob.cpp
         AudioTap.cpp
         ControlGrid.cpp
         ControlPanel.cpp

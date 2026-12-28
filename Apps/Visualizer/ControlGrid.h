@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ArcKnob.h"
 #include "ControlParam.h"
 #include "ParameterEdits.h"
 
@@ -42,7 +43,7 @@ private:
     ControlParam& param;
     ParameterEdits& edits;
 
-    std::optional<eacp::UI::Knob> knob;
+    std::optional<ArcKnob> knob;
     std::optional<eacp::UI::Button> toggle;
     std::optional<eacp::UI::ComboBox> choice;
 

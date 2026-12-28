@@ -1,3 +1,4 @@
+#include <Visualizer/ArcKnob.h>
 #include <Visualizer/ControlPanel.h>
 #include <Visualizer/VisualizerPlugin.h>
 
@@ -315,7 +316,7 @@ auto tKnob = test("VisualizerEditor/tellsTheHostAboutAKnob") = []
     auto editor = OpenEditor {plugin, 960.f, 600.f};
     editor.drawFrame();
 
-    auto* knob = editor.find<eacp::UI::Knob>(editor.getRoot());
+    auto* knob = editor.find<ArcKnob>(editor.getRoot());
     check(knob != nullptr);
 
     if (knob == nullptr)
