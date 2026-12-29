@@ -86,6 +86,8 @@ public:
                   std::string_view name,
                   const std::vector<Choice>& choices);
 
+    const std::string& getChoiceId(int choice) const;
+
     std::string toStateText() const override;
     bool fromStateText(std::string_view text) override;
 

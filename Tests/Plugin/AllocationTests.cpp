@@ -1,3 +1,5 @@
+#include "../Common/TestFolder.h"
+
 #include <Visualizer/VisualizerPlugin.h>
 
 #include <NanoTest/NanoTest.h>
@@ -44,12 +46,20 @@ auto tNoAllocation = test("VisualizerPlugin/processesWithoutTheHeap") = []
     check(isWatched);
 
     // Long enough to fill the tap too.
-    auto numUses = countHeapUse(
-        [&]
-        {
-            for (auto block = 0; block < 40; ++block)
-                plugin.process(context);
-        });
+    auto play = [&]
+    {
+        for (auto block = 0; block < 40; ++block)
+            plugin.process(context);
+    };
 
-    check(numUses == 0);
+    check(countHeapUse(play) == 0);
+
+    auto folder = ShaderVST::TestFolder {};
+    plugin.startPerformance(folder.folder.path());
+    check(countHeapUse(play) == 0);
+    check(countHeapUse([&] { plugin.reset(); }) == 0);
+    check(countHeapUse(play) == 0);
+    check(!plugin.performance.isInterrupted());
+    plugin.performance.discard();
+    check(countHeapUse(play) == 0);
 };

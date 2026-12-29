@@ -13,6 +13,9 @@ constexpr auto numSides = 2;
 constexpr auto tapCapacity = 1 << 16;
 constexpr auto pushSize = 256;
 constexpr auto defaultSampleRate = 48000.0;
+
+// As for PerformanceRecorder::pushAudio(), less than this is jitter.
+constexpr auto longestPause = std::int64_t {200'000'000};
 } // namespace
 
 AudioTap::AudioTap()
@@ -24,8 +27,10 @@ AudioTap::AudioTap()
 
 void AudioTap::setSampleRate(double newRate) noexcept
 {
-    sampleRate.store(newRate > 0.0 ? newRate : defaultSampleRate,
-                     std::memory_order_relaxed);
+    auto rate = newRate > 0.0 ? newRate : defaultSampleRate;
+
+    if (sampleRate.exchange(rate, std::memory_order_relaxed) != rate)
+        lastPush = 0;
 }
 
 double AudioTap::getSampleRate() const noexcept
@@ -42,6 +47,11 @@ void AudioTap::push(const MakeASound::Buffer& audio) noexcept
     auto right = audio[audio.getNumChannels() > 1 ? 1 : 0];
     auto pairs = std::array<float, numSides * pushSize> {};
 
+    auto now = clock().nanoseconds;
+
+    if (now - lastPush.exchange(now) > longestPause)
+        gapEnd = numPushed;
+
     for (auto start = 0; start < audio.getNumSamples(); start += pushSize)
     {
         auto size = std::min(audio.getNumSamples() - start, pushSize);
@@ -53,7 +63,11 @@ void AudioTap::push(const MakeASound::Buffer& audio) noexcept
             pairs[pair + 1] = right[start + n];
         }
 
-        fifo.push({pairs.data(), numSides * size});
+        auto numTaken = fifo.push({pairs.data(), numSides * size}) / numSides;
+        numPushed += numTaken;
+
+        if (numTaken < size)
+            gapEnd = numPushed;
     }
 }
 
@@ -61,6 +75,17 @@ std::int64_t AudioTap::getPosition() noexcept
 {
     fifo.popAll([this](MakeASound::ConstChannel samples) { keep(samples); });
     return numKept / numSides;
+}
+
+std::int64_t AudioTap::getStartOfRecent() noexcept
+{
+    auto end = getPosition();
+
+    if (clock().nanoseconds - lastPush > longestPause)
+        return end;
+
+    return std::clamp(
+        gapEnd.load(), std::max(end - tapCapacity, std::int64_t {0}), end);
 }
 
 int AudioTap::read(std::int64_t& position,

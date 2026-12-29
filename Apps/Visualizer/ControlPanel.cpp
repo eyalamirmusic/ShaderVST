@@ -1,5 +1,7 @@
 #include "ControlPanel.h"
 
+#include "Backdrop.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -10,7 +12,6 @@ using namespace eacp::UI;
 namespace
 {
 constexpr auto padding = 12.f;
-constexpr auto cornerRadius = 10.f;
 constexpr auto barHeight = 26.f;
 constexpr auto barGap = 8.f;
 constexpr auto itemGap = 6.f;
@@ -20,22 +21,24 @@ constexpr auto stepWidth = 26.f;
 constexpr auto sceneWidth = 160.f;
 constexpr auto paletteWidth = 120.f;
 constexpr auto tabsWidth = 210.f;
+constexpr auto recordWidth = 62.f;
 constexpr auto randomizeWidth = 84.f;
 constexpr auto resetWidth = 54.f;
 constexpr auto hideWidth = 48.f;
 
+constexpr auto recordingsWidth = 82.f;
+
 constexpr auto pickersWidth =
     2.f * stepWidth + sceneWidth + paletteWidth + 2.f * itemGap + groupGap;
+
+// Where that keeps everything in one bar.
+constexpr auto narrowPickersWidth = pickersWidth - 45.f;
 constexpr auto actionsWidth =
     randomizeWidth + resetWidth + hideWidth + 2.f * itemGap;
-constexpr auto oneBarWidth =
-    pickersWidth + tabsWidth + actionsWidth + 2.f * groupGap;
 
 // Random settings keep off the very ends of a knob, where pictures get extreme.
 constexpr auto lowestRandom = 0.08f;
 constexpr auto highestRandom = 0.92f;
-
-constexpr auto fill = Color {0.045f, 0.048f, 0.06f, 0.84f};
 } // namespace
 
 ControlPanel::ControlPanel(VisualizerParams& paramsToUse, ParameterEdits& editsToUse)
@@ -61,6 +64,8 @@ ControlPanel::ControlPanel(VisualizerParams& paramsToUse, ParameterEdits& editsT
     palettes.onChange = [this](int index)
     { edits.set(params.palette, static_cast<float>(index)); };
     tabs.onChange = [this](int index) { show(static_cast<Section>(index)); };
+    recordButton.onClick = [this] { onRecord(); };
+    recordingsButton.onClick = [this] { onShowRecordings(); };
     randomizeButton.onClick = [this] { randomize(); };
     resetButton.onClick = [this] { reset(); };
     hideButton.onClick = [this] { onHide(); };
@@ -70,10 +75,14 @@ ControlPanel::ControlPanel(VisualizerParams& paramsToUse, ParameterEdits& editsT
                  next,
                  palettes,
                  tabs,
+                 recordingsButton,
+                 recordButton,
                  randomizeButton,
                  resetButton,
                  hideButton,
                  scroll});
+    recordingsButton.setVisible(false);
+    recordButton.setVisible(false);
     scroll.setContent(grid);
     showScene();
 }
@@ -93,9 +102,41 @@ ControlParams& ControlPanel::getShownControls()
     return params.getSceneControls();
 }
 
+void ControlPanel::setRecordText(const std::string& text)
+{
+    if (text == recordText)
+        return;
+
+    recordText = text;
+    recordButton.setText(text);
+
+    if (recordButton.isVisible() == !text.empty())
+        return;
+
+    recordingsButton.setVisible(!text.empty());
+    recordButton.setVisible(!text.empty());
+    resized();
+    heightChanged = true;
+}
+
+float ControlPanel::getRestWidth() const
+{
+    auto width = tabsWidth + actionsWidth + 2.f * groupGap;
+
+    return recordButton.isVisible()
+               ? width + recordingsWidth + recordWidth + 2.f * itemGap
+               : width;
+}
+
+float ControlPanel::getOneBarWidth() const
+{
+    return getRestWidth()
+           + (recordButton.isVisible() ? narrowPickersWidth : pickersWidth);
+}
+
 float ControlPanel::getHeaderHeight(float width) const
 {
-    return width >= oneBarWidth ? barHeight : 2.f * barHeight + barGap;
+    return width >= getOneBarWidth() ? barHeight : 2.f * barHeight + barGap;
 }
 
 float ControlPanel::getHeightFor(float width, float mostHeight) const
@@ -182,16 +223,13 @@ void ControlPanel::reset()
 
 void ControlPanel::paint(Graphics& g)
 {
-    g.setColour(fill);
-    g.fillRoundedRect(getLocalBounds(), cornerRadius);
-    g.setColour(getHostTheme().get(ThemeKeys::outline));
-    g.drawRoundedRect(getLocalBounds(), cornerRadius);
+    paintBackdrop(g, *this);
 }
 
 void ControlPanel::resized()
 {
     auto area = getLocalBounds().inset(padding);
-    auto isOneBar = area.w >= oneBarWidth;
+    auto isOneBar = area.w >= getOneBarWidth();
     auto pickers = area.removeFromTop(barHeight);
     auto rest = pickers;
 
@@ -203,9 +241,13 @@ void ControlPanel::resized()
 
     area.removeFromTop(barGap);
 
+    auto besidePickers = isOneBar ? getRestWidth() : hideWidth;
+
+    if (!isOneBar && recordingsButton.isVisible())
+        besidePickers += recordingsWidth + itemGap + groupGap;
+
     // The pickers take what room there is, up to their full widths.
-    auto room =
-        isOneBar ? pickersWidth : std::min(pickers.w - hideWidth, pickersWidth);
+    auto room = std::min(pickers.w - besidePickers, pickersWidth);
     auto squeeze = std::min((room - 2.f * stepWidth - 2.f * itemGap - groupGap)
                                 / (sceneWidth + paletteWidth),
                             1.f);
@@ -233,6 +275,17 @@ void ControlPanel::resized()
     resetButton.setBounds(rest.removeFromRight(resetWidth));
     rest.removeFromRight(itemGap);
     randomizeButton.setBounds(rest.removeFromRight(randomizeWidth));
+
+    if (recordButton.isVisible())
+    {
+        rest.removeFromRight(itemGap);
+        recordButton.setBounds(rest.removeFromRight(recordWidth));
+
+        auto& recordingsBar = isOneBar ? rest : pickers;
+        recordingsBar.removeFromRight(itemGap);
+        recordingsButton.setBounds(recordingsBar.removeFromRight(recordingsWidth));
+    }
+
     rest.removeFromRight(groupGap);
     tabs.setBounds(rest.removeFromLeft(std::min(rest.w, tabsWidth)));
 

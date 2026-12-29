@@ -1,0 +1,94 @@
+#pragma once
+
+#include "MovieFolder.h"
+#include "MovieRender.h"
+#include "PerformanceSession.h"
+
+#include <eacp/Core/Utils/TemporaryFile.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace ShaderVST
+{
+
+// What the editors make movies with: the plugin's one render, and which recordings have a
+// movie. Outlives the editors, so a render goes on without them, also while something is
+// recorded. What goes wrong is reported by the PerformanceSession. Message thread only.
+class MovieSession
+{
+public:
+    // The recordings must outlive this.
+    explicit MovieSession(PerformanceSession& recordingsToUse);
+
+    MovieSession(const MovieSession&) = delete;
+    MovieSession& operator=(const MovieSession&) = delete;
+
+    // Does nothing while another movie is made.
+    void start(const eacp::FilePath& recording);
+
+    // Leaves nothing behind.
+    void cancel();
+
+    bool isMaking() const { return job != nullptr; }
+    bool isMaking(const eacp::FilePath& recording) const;
+
+    // From 0 to 1.
+    double getProgress() const;
+
+    // Of a recording that has a finished one, or else empty.
+    eacp::FilePath getMovie(const eacp::FilePath& recording) const;
+
+    // False once somebody has deleted the file, which this then knows and reports.
+    bool checkIsThere(const eacp::FilePath& recording);
+
+    // With its movie, or the one that is being made of it. False if it is still there.
+    bool deleteRecording(const eacp::FilePath& recording);
+
+    // Returns its new path. The movie keeps its name, as a host's project may refer to
+    // it. Throws std::runtime_error, with a message for the user.
+    eacp::FilePath renameRecording(const eacp::FilePath& recording,
+                                   const std::string& newName);
+
+    void report(const std::string& problem) { recordings.report(problem); }
+    void clearProblem() { recordings.clearProblem(); }
+
+    using MoviesByPath = std::unordered_map<std::string, eacp::FilePath>;
+
+    // Any thread: it opens every file.
+    static MoviesByPath findMoviesOf(const std::vector<ListedPerformance>& entries,
+                                     const eacp::FilePath& folder);
+
+    // What was found is ignored if anything has changed since the revision.
+    int getRevision() const { return revision; }
+    void setFound(MoviesByPath found, int foundAtRevision);
+
+    const eacp::FilePath& getFolder() const { return folder; }
+
+    // Only while no movie is made, and no editor is open.
+    void setFolder(const eacp::FilePath& newFolder);
+
+private:
+    struct Job
+    {
+        eacp::FilePath recording;
+        RecordingId id;
+        eacp::TemporaryFile file;
+
+        // Goes first.
+        std::unique_ptr<MovieRender> render;
+    };
+
+    void finish(const std::string& error);
+
+    PerformanceSession& recordings;
+    eacp::FilePath folder = getMovieFolder();
+    MoviesByPath movies;
+    int revision = 0;
+    std::unique_ptr<Job> job;
+};
+
+} // namespace ShaderVST

@@ -6,7 +6,19 @@ add_library(shadervst-visualizer STATIC
         ControlGrid.cpp
         ControlPanel.cpp
         ControlParam.cpp
+        MovieControls.cpp
+        MovieFile.cpp
+        MovieFolder.cpp
+        MovieSession.cpp
         ParameterEdits.cpp
+        PerformancePicture.cpp
+        PerformanceSession.cpp
+        RecordedParams.cpp
+        RecordingCard.cpp
+        RecordingIndicator.cpp
+        RecordingRow.cpp
+        RecordingsList.cpp
+        RecordingText.cpp
         VisualizerEditor.cpp
         VisualizerParams.cpp
         VisualizerPlugin.cpp
@@ -19,11 +31,23 @@ else ()
     target_sources(shadervst-visualizer PRIVATE FallbackMessage-Default.cpp)
 endif ()
 
+if (EACP_HAS_CAPTURE)
+    target_sources(shadervst-visualizer PRIVATE
+            MovieRender.cpp
+            MovieWriter.cpp
+            PerformanceSound.cpp
+            SoundPackets.cpp)
+    target_link_libraries(shadervst-visualizer PRIVATE eacp-video)
+else ()
+    target_sources(shadervst-visualizer PRIVATE MovieRender-Default.cpp)
+endif ()
+
 target_include_directories(shadervst-visualizer PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(shadervst-visualizer PUBLIC
         MakeASoundPluginUI
         eacp-ui
+        shadervst-performance
         shadervst-scenes)
 set_default_target_setting(shadervst-visualizer)
 

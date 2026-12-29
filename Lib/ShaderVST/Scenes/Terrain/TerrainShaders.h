@@ -220,12 +220,15 @@ struct GroundShader final : Landscape
         shade(varying(world, within),
               varying(slope, within),
               varying(float3(side, distance, point.y()), within),
+              // Centroid derivatives are not repeatable on every GPU.
+              varying(float3(side, distance, height)),
               max(varying(top - height), 0.f));
     }
 
     void shade(const Float3& world,
                const Float3& slope,
                const Float3& place,
+               const Float3& centre,
                const Float& drop)
     {
         setDiscardBelow(world.y() + submerged, 0.f);
@@ -238,7 +241,7 @@ struct GroundShader final : Landscape
 
         auto toEye = eye - world;
         auto view = normalize(toEye);
-        auto normal = getNormal(side, distance, slope);
+        auto normal = getNormal(side, distance, slope, centre);
         auto frequency = getFrequency(side);
 
         auto loudness = clamp(level * (0.9f + frequency * 0.35f), 0.f, 1.f);
@@ -248,8 +251,10 @@ struct GroundShader final : Landscape
         auto sweep = getSweep(depth);
 
         auto solid = getSolid(world, normal, view, colour, slope.z(), power, sweep);
-        auto wire = getWire(side, distance, normal, view, colour, power, sweep);
-        auto contour = getContours(world, normal, view, colour, power, sweep);
+        auto wire =
+            getWire(side, distance, centre, normal, view, colour, power, sweep);
+        auto contour =
+            getContours(world, centre, normal, view, colour, power, sweep);
         auto land = select(style < 0.5f, solid, select(style < 1.5f, wire, contour));
 
         auto wet = exp(abs(world.y()) * -48.f) * exp(depth * -0.12f);
@@ -270,9 +275,14 @@ struct GroundShader final : Landscape
 
     // The mesh's slopes, with rock too fine for the mesh. It fades before a pixel
     // covers more than its detail.
-    Float3 getNormal(const Float& side, const Float& distance, const Float3& slope)
+    Float3 getNormal(const Float& side,
+                     const Float& distance,
+                     const Float3& slope,
+                     const Float3& centre)
     {
         auto across = getReach(side) * spread * 1.3f;
+        auto acrossPerPixel = fwidth(getReach(centre.x()) * spread * 1.3f);
+        auto distancePerPixel = fwidth(centre.y());
         auto row = scroll - distance;
         auto steep = clamp(length(slope.xy()) * 0.9f, 0.f, 1.f);
         auto bumps = float2(constant(0.f), 0.f);
@@ -285,7 +295,7 @@ struct GroundShader final : Landscape
             auto step = 0.35f;
 
             auto footprint =
-                max(fwidth(across) / acrossCell, fwidth(distance) / rowCell);
+                max(acrossPerPixel / acrossCell, distancePerPixel / rowCell);
             auto visible = 1.f - smoothstep(0.2f, 0.65f, footprint);
 
             auto here = getGroundNoise(across, row, frequency);
@@ -342,14 +352,16 @@ struct GroundShader final : Landscape
 
     Float3 getWire(const Float& side,
                    const Float& distance,
+                   const Float3& centre,
                    const Float3& normal,
                    const Float3& view,
                    const Float3& colour,
                    const Float& power,
                    const Float& sweep)
     {
-        auto lane = getLine(side * 36.f, 0.5f);
-        auto ridge = getLine((scroll - distance) * 0.25f, 0.65f);
+        auto lane = getLine(side * 36.f, fwidth(centre.x() * 36.f), 0.5f);
+        auto ridge =
+            getLine((scroll - distance) * 0.25f, fwidth(centre.y() * 0.25f), 0.65f);
         auto rim = pow(1.f - clamp(dot(normal, view), 0.f, 1.f), 3.f);
 
         auto lines = ridge * (0.09f + power * 2.2f + sweep * 0.5f)
@@ -359,14 +371,15 @@ struct GroundShader final : Landscape
     }
 
     Float3 getContours(const Float3& world,
+                       const Float3& centre,
                        const Float3& normal,
                        const Float3& view,
                        const Float3& colour,
                        const Float& power,
                        const Float& sweep)
     {
-        auto minor = getLine(world.y() * 14.f, 0.45f);
-        auto major = getLine(world.y() * 2.8f, 0.9f);
+        auto minor = getLine(world.y() * 14.f, fwidth(centre.z() * 14.f), 0.45f);
+        auto major = getLine(world.y() * 2.8f, fwidth(centre.z() * 2.8f), 0.9f);
         auto rim = pow(1.f - clamp(dot(normal, view), 0.f, 1.f), 3.f);
         auto high = clamp(world.y() * 0.8f, 0.f, 1.f);
 
@@ -377,9 +390,9 @@ struct GroundShader final : Landscape
 
     // Lines through the whole numbers, half a width in points. Where they are closer
     // than a few pixels they become their average.
-    Float getLine(const Float& position, float halfWidth)
+    Float getLine(const Float& position, const Float& change, float halfWidth)
     {
-        auto perPixel = max(fwidth(position), 0.00001f);
+        auto perPixel = max(change, 0.00001f);
         auto width = pixelScale * halfWidth;
         auto pixels = abs(fract(position + 0.5f) - 0.5f) / perPixel;
         auto line = 1.f - smoothstep(width * 0.4f, width + 1.1f, pixels);

@@ -2,6 +2,10 @@
 
 #include "ControlPanel.h"
 #include "FallbackMessage.h"
+#include "MovieRender.h"
+#include "RecordingCard.h"
+#include "RecordingIndicator.h"
+#include "RecordingsList.h"
 #include "VisualizerView.h"
 
 #include <MakeASound/Plugin/UI/ResizeGrip.h>
@@ -63,27 +67,92 @@ bool isShortcut(const UI::KeyEvent& event)
 }
 } // namespace
 
-// The picture, and the panel that slides over its bottom edge.
+// The picture, and over it the panel that slides over its bottom edge, the recording's
+// indicator or the card of the saved one, and the list of recordings, which takes the
+// panel's place while it is open.
 struct VisualizerEditor::Content final : UI::Component
 {
-    explicit Content(VisualizerPlugin& plugin)
-        : params(plugin.params)
+    explicit Content(VisualizerPlugin& pluginToUse)
+        : plugin(pluginToUse)
+        , params(plugin.params)
         , edits(plugin)
         , picture(plugin.audioTap, params)
         , panel(params, edits)
+        , indicator(plugin.recording)
+        , card(plugin.recording, plugin.movies)
+        , recordings(plugin.recording, plugin.movies)
     {
         setInterceptsMouseClicks(true);
         setWantsKeyboardFocus(true);
         addChildren({picture, panel});
+        addChildComponent(recordings);
+        addChildComponent(indicator);
+        addChildComponent(card);
 
         picture.onTick = [this](double seconds) { tick(seconds); };
         panel.onHide = [this] { hidePanel(); };
+        panel.onRecord = [this] { toggleRecording(); };
+        panel.onShowRecordings = [this] { openRecordings(); };
+        card.onShowRecordings = [this] { openRecordings(); };
+        recordings.onClose = [this] { closeRecordings(); };
+    }
+
+    void toggleRecording()
+    {
+        if (plugin.recording.isRecording())
+            plugin.recording.stop();
+        else
+            plugin.recording.start();
+    }
+
+    void openRecordings()
+    {
+        plugin.recording.dismissSaved();
+        recordings.open();
+    }
+
+    void closeRecordings()
+    {
+        recordings.close();
+        showPanel();
+    }
+
+    void showRecording(double seconds)
+    {
+        auto& recording = plugin.recording;
+        recording.stopIfInterrupted();
+
+        if (!canRecord)
+            return;
+
+        panel.setRecordText(recording.isRecording() ? "Stop" : "Record");
+
+        // In the same corner: a problem hides the card for as long as it is shown. The
+        // list shows it itself.
+        auto area = getLocalBounds().inset(margin);
+        indicator.refresh(seconds, area, !recordings.isOpen());
+        card.refresh(seconds, area, !indicator.isVisible() && !recordings.isOpen());
+        recordings.refresh(seconds, getRecordingsArea(area));
+    }
+
+    // Below the indicator where there is no room beside it.
+    UI::Rect getRecordingsArea(UI::Rect area) const
+    {
+        auto listEnd =
+            area.x + (area.w + RecordingsList::getWidthFor(area.w)) * 0.5f;
+
+        if (indicator.isVisible() && indicator.getBounds().x < listEnd + margin)
+            area.removeFromTop(indicator.getHeight() + margin);
+
+        return area;
     }
 
     void tick(double seconds)
     {
         if (shownPalette != &params.getPalette())
             showPalette();
+
+        showRecording(seconds);
 
         if (panel.refresh())
             placePanel();
@@ -93,7 +162,7 @@ struct VisualizerEditor::Content final : UI::Component
         if (panel.isInUse() || (pointer && panel.getBounds().contains(*pointer)))
             idleFor = 0.0;
 
-        auto isOpen = isPanelWanted && idleFor < idleSeconds;
+        auto isOpen = isPanelWanted && idleFor < idleSeconds && !recordings.isOpen();
         slidePanel(isOpen ? 1.f : 0.f, static_cast<float>(seconds));
     }
 
@@ -153,7 +222,9 @@ struct VisualizerEditor::Content final : UI::Component
 
     void togglePanel()
     {
-        if (isPanelWanted && idleFor < idleSeconds)
+        if (recordings.isOpen())
+            closeRecordings();
+        else if (isPanelWanted && idleFor < idleSeconds)
             hidePanel();
         else
             showPanel();
@@ -167,7 +238,12 @@ struct VisualizerEditor::Content final : UI::Component
 
     void mouseDown(const UI::MouseEvent& event) override
     {
-        if (event.button == Graphics::MouseButton::Left)
+        if (event.button != Graphics::MouseButton::Left)
+            return;
+
+        if (recordings.isOpen())
+            closeRecordings();
+        else
             isPanelWanted ? hidePanel() : showPanel();
     }
 
@@ -187,6 +263,11 @@ struct VisualizerEditor::Content final : UI::Component
                     if (!event.isRepeat)
                         togglePanel();
                     return true;
+                case UI::KeyCode::Escape:
+                    if (!recordings.isOpen())
+                        break;
+                    closeRecordings();
+                    return true;
                 default:
                     break;
             }
@@ -205,10 +286,17 @@ struct VisualizerEditor::Content final : UI::Component
     std::function<bool(const UI::KeyEvent&)> onUnhandledKey = [](const UI::KeyEvent&)
     { return false; };
 
+    VisualizerPlugin& plugin;
     VisualizerParams& params;
     ParameterEdits edits;
     VisualizerView picture;
     ControlPanel panel;
+    RecordingIndicator indicator;
+    RecordingCard card;
+    RecordingsList recordings;
+
+    // A recording is of no use where no movie can be made of it.
+    const bool canRecord = MovieRender::isSupported();
 
     const Palette* shownPalette = nullptr;
 

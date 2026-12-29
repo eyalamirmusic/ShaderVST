@@ -3,6 +3,9 @@
 #include "RecordedMusic.h"
 
 #include <ShaderVST/Scenes/Registry.h>
+#include <Visualizer/MovieRender.h>
+
+#include <eacp/Core/Threads/EventLoop.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +31,7 @@ struct Arguments
     bool playsMusic = true;
     bool listsScenes = false;
     bool measures = false;
+    bool rendersMovie = false;
 };
 
 double getNumber(const std::string& text)
@@ -75,6 +79,8 @@ Arguments parse(const std::vector<std::string>& words)
             arguments.listsScenes = true;
         else if (word == "--benchmark")
             arguments.measures = true;
+        else if (word == "--movie")
+            arguments.rendersMovie = true;
         else if (word == "--size")
             arguments.size = next();
         else if (word == "--frames")
@@ -132,6 +138,8 @@ int printUsage()
         "  [--then-silence seconds] [--scale pixels-per-point]\n"
         "ShaderVSTSnapshot --benchmark [scene-id...] [--size WxH] [--frames N]\n"
         "  [--set scene.control=value]... [--palette id]\n"
+        "ShaderVSTSnapshot --movie <performance.shadervst> <file.mp4>\n"
+        "  [width = 1920] [height = 1080] [frames-per-second = 60]\n"
         "ShaderVSTSnapshot --list\n");
     printList();
     return EXIT_FAILURE;
@@ -244,6 +252,47 @@ int writeSnapshot(const Arguments& arguments)
     return EXIT_SUCCESS;
 }
 
+int renderMovie(const Arguments& arguments)
+{
+    auto& words = arguments.positional;
+
+    if (words.size() < 2)
+        return printUsage();
+
+    auto options = MovieOptions {.performance = words[0], .movie = words[1]};
+
+    // Nothing else needs this thread.
+    options.slice = eacp::Time::MS {100};
+
+    auto setNumber = [&](std::size_t index, int& number)
+    {
+        if (words.size() > index)
+            number = static_cast<int>(getNumber(words[index]));
+    };
+
+    setNumber(2, options.format.width);
+    setNumber(3, options.format.height);
+    setNumber(4, options.format.framesPerSecond);
+
+    auto stopwatch = eacp::Time::Stopwatch {};
+    auto problem = std::string {};
+    auto render =
+        MovieRender {options, [&](const std::string& error) { problem = error; }};
+    auto isOver = [&] { return !render.isRunning(); };
+
+    while (!eacp::Threads::runEventLoopUntil(isOver, eacp::Time::MS {1000}))
+    {
+        std::printf("%.0f%%\n", render.getProgress() * 100.0);
+        std::fflush(stdout);
+    }
+
+    if (!problem.empty())
+        throw std::runtime_error(problem);
+
+    std::printf("%.1f s\n", stopwatch.elapsedMilliseconds() / 1000.0);
+    return EXIT_SUCCESS;
+}
+
 int run(const Arguments& arguments)
 {
     if (arguments.listsScenes)
@@ -251,6 +300,9 @@ int run(const Arguments& arguments)
         printList();
         return EXIT_SUCCESS;
     }
+
+    if (arguments.rendersMovie)
+        return renderMovie(arguments);
 
     return arguments.measures ? measureScenes(arguments) : writeSnapshot(arguments);
 }

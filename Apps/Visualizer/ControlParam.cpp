@@ -154,9 +154,14 @@ IdChoiceParam::IdChoiceParam(std::string_view id,
         ids.emplace_back(choice.id);
 }
 
+const std::string& IdChoiceParam::getChoiceId(int choice) const
+{
+    return ids[static_cast<std::size_t>(choice)];
+}
+
 std::string IdChoiceParam::toStateText() const
 {
-    return ids[static_cast<std::size_t>(getIndex())];
+    return getChoiceId(getIndex());
 }
 
 bool IdChoiceParam::fromStateText(std::string_view text)

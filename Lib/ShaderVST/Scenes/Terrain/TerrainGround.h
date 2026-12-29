@@ -149,6 +149,7 @@ inline Float getRidge(const InputBuffer& bands,
 }
 
 // Follows the live row, and fills the rows the scroll has passed since the last frame.
+// Dispatched over the columns, as only one thread may read and then replace a level.
 struct RecordKernel final : ComputeProgram
 {
     explicit RecordKernel(int numBandsToUse)
@@ -162,10 +163,7 @@ struct RecordKernel final : ComputeProgram
         constexpr auto columns = static_cast<unsigned>(numColumns);
         constexpr auto rows = static_cast<unsigned>(numRows);
 
-        auto thread = threadId();
-        auto column = thread % columns;
-        auto slot = (newestSlot + rows - thread / columns) % rows;
-
+        auto column = threadId();
         auto side = getSide(toFloat(column));
         auto frequency = getFrequency(side);
         auto channel =
@@ -176,10 +174,19 @@ struct RecordKernel final : ComputeProgram
                     * energies[Energy::low] * 0.22f
                     * (1.f - smoothstep(0.08f, 0.42f, frequency));
         auto heard = getRidge(stereoLevels, frequency, numBands, channel);
-        auto level = clamp((heard + kick) * inside, 0.f, 1.f);
-
+        auto wanted = clamp((heard + kick) * inside, 0.f, 1.f);
         auto previous = levels[previousSlot * columns + column];
-        write(levels, slot * columns + column, mix(previous, level, follow));
+        auto level = var(mix(previous, wanted, follow));
+        auto age = var(0u);
+
+        auto fillRow = [&]
+        {
+            auto slot = (newestSlot + rows - age.get()) % rows;
+            write(levels, slot * columns + column, level.get());
+            age += 1u;
+        };
+
+        loop(age.get() <= numNewRows, fillRow);
     }
 
     int numBands;
@@ -190,10 +197,17 @@ struct RecordKernel final : ComputeProgram
     Uniform<OutputBuffer> levels;
     Uniform<UInt> newestSlot;
     Uniform<UInt> previousSlot;
+    Uniform<UInt> numNewRows;
     Uniform<Float> follow;
 
-    EACP_SHADER(
-        stereoLevels, energies, onsets, levels, newestSlot, previousSlot, follow)
+    EACP_SHADER(stereoLevels,
+                energies,
+                onsets,
+                levels,
+                newestSlot,
+                previousSlot,
+                numNewRows,
+                follow)
 };
 
 struct GroundKernel : ComputeProgram

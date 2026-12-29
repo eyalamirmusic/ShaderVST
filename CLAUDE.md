@@ -76,7 +76,8 @@ build/Apps/ModelSnapshot/ShaderVSTModelSnapshot HiFi out.png --pose 1
 ```
 
 The first plays synthetic stereo music for that many seconds, or `--wav file.wav`.
-`--list` prints every scene, control and palette.
+`--list` prints every scene, control and palette, and
+`--movie take.shadervst out.mp4 [width height fps]` renders a recorded performance.
 
 ## Layout
 
@@ -88,8 +89,11 @@ The first plays synthetic stereo music for that many seconds, or `--wav file.wav
   - `Scenes`: a folder per visualization, and the registry made from
     `SceneList.inc`.
   - `Models`: `ModelStage`, which moves and draws the embedded `.glb` files.
+  - `Performance`: records the audio and every control over time to a `.shadervst`
+    file, and reads it back.
 - `Apps/Visualizer`: the plugin, its parameters, editor and audio feed, and
-  `VisualizerModule` (`describeModule()`). Included as `<Visualizer/...>`.
+  `VisualizerModule` (`describeModule()`). Included as `<Visualizer/...>`. Also
+  the recordings and the movies rendered from them.
 - `Apps/Snapshot` and `Apps/ModelSnapshot`: the snapshot tools.
 - `Tests`: the plugin's suite; `Tests/<Module>/CMakeLists.txt` adds a library's.
 - `Assets`: exported models, with their Blender sources in `Assets/src`.
@@ -121,3 +125,5 @@ each file here:
 
 - Read `Docs/AddingAScene.md` when adding or changing a visualization, its controls
   or its shaders, and for `ShaderVSTSnapshot`, which draws one to a PNG.
+- Read `Docs/Recording.md` when working on recordings, their file format or the movies
+  made from them.

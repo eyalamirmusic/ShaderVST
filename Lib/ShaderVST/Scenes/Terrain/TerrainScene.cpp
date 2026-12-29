@@ -273,7 +273,8 @@ private:
         record->previousSlot = static_cast<std::uint32_t>(previousSlot);
         record->follow =
             getFollow(frame.delta, std::max(rowsPerSecond * 1.5f, 12.f));
-        pass.dispatch(*record, numColumns * (numNewRows + 1));
+        record->numNewRows = static_cast<std::uint32_t>(numNewRows);
+        pass.dispatch(*record, numColumns);
         pass.barrier();
 
         auto progress = scroll - std::floor(scroll);

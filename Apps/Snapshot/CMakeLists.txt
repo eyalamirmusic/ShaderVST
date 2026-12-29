@@ -11,5 +11,7 @@ target_link_libraries(shadervst-headless PUBLIC
 set_default_target_setting(shadervst-headless)
 
 add_executable(ShaderVSTSnapshot Benchmark.cpp Main.cpp)
-target_link_libraries(ShaderVSTSnapshot PRIVATE shadervst-headless)
+target_link_libraries(ShaderVSTSnapshot PRIVATE
+        shadervst-headless
+        shadervst-visualizer)
 set_default_target_setting(ShaderVSTSnapshot)
