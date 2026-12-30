@@ -13,11 +13,16 @@ namespace ShaderVST
 {
 
 // A recording in the list: its name over its length, and what can be done with it and
-// with its movie. Asks before it is deleted.
+// with its movie, which has a line of its own once it is finished. Asks before it is
+// deleted.
 class RecordingRow final : public eacp::UI::Component
 {
 public:
     static constexpr auto height = 42.f;
+    static constexpr auto heightWithMovie = height + 30.f;
+
+    // One of those, for the list to give it.
+    float getWantedHeight() const;
 
     enum class Mode
     {
@@ -62,6 +67,7 @@ public:
 private:
     bool canRename() const;
     bool canDelete() const;
+    bool hasMovie() const;
     void confirm();
     void showButtons();
 

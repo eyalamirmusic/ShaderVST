@@ -43,9 +43,15 @@ struct SpectrumScene final : Scene
 {
     void prepare(Device&,
                  const Analyzer& analyzer,
-                 const SceneTarget& target) override
+                 const SceneTarget& targetToUse) override
     {
-        shader.emplace(analyzer.getOptions().numBands);
+        target = targetToUse;
+        makeShader(analyzer, false);
+    }
+
+    void makeShader(const Analyzer& analyzer, bool withoutBackdrop)
+    {
+        shader.emplace(analyzer.getOptions().numBands, withoutBackdrop);
         shader->setVertices(screenQuad);
         shader->levels = analyzer.getLevels();
         shader->peaks = analyzer.getPeaks();
@@ -56,6 +62,9 @@ struct SpectrumScene final : Scene
     void draw(RenderPass& pass, const SceneFrame& frame) override
     {
         auto& values = frame.controls;
+
+        if (shader->withoutBackdrop != frame.transparentBackground)
+            makeShader(frame.analyzer, frame.transparentBackground);
 
         shader->paletteColours = frame.paletteColours;
         shader->numBars = values.getFloat(barCount);
@@ -74,6 +83,7 @@ struct SpectrumScene final : Scene
         pass.draw(*shader);
     }
 
+    SceneTarget target;
     std::optional<Spectrum::SpectrumShader> shader;
 };
 } // namespace
@@ -85,7 +95,8 @@ const SceneInfo& getSpectrumScene()
                                             .category = "Spectrum",
                                             .controls = controls,
                                             .create = makeScene<SpectrumScene>,
-                                            .target = {.multisampled = false}};
+                                            .target = {.multisampled = false},
+                                            .transparency = Transparency::Coverage};
     return info;
 }
 

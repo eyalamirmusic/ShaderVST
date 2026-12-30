@@ -125,6 +125,9 @@ void Renderer::render(Frame& frame, const RenderSettings& settings)
         analyzer.encode(pass, settings.delta);
     }
 
+    auto transparency =
+        settings.transparentBackground ? info.transparency : Transparency::None;
+
     auto sceneFrame =
         SceneFrame {.analyzer = analyzer,
                     .controls = ControlValues {info.controls, settings.controls},
@@ -136,14 +139,16 @@ void Renderer::render(Frame& frame, const RenderSettings& settings)
                     .delta = settings.delta,
                     .width = sceneTexture->width(),
                     .height = sceneTexture->height(),
-                    .pixelScale = frame.backingScale() * sceneScale};
+                    .pixelScale = frame.backingScale() * sceneScale,
+                    .transparentBackground = transparency != Transparency::None};
     scene.render(frame, *sceneTexture, sceneFrame);
 
     postProcess.render(frame,
                        *sceneTexture,
                        {Look::getControls(), settings.look},
                        getFadeIn(sceneSeconds),
-                       time);
+                       time,
+                       transparency);
 }
 
 Scene& Renderer::getScene(const SceneInfo& info)

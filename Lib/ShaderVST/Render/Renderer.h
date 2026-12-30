@@ -37,6 +37,10 @@ struct RenderSettings
 
     // Seconds since the last frame.
     float delta = 0.f;
+
+    // Leaves the background out, with colour premultiplied by alpha. Changes nothing
+    // for a scene that cannot be transparent.
+    bool transparentBackground = false;
 };
 
 // The analyzer, the scenes and the post-processing they share, of one view. Message

@@ -22,6 +22,8 @@ public:
     ~RecordingsList() override;
 
     std::function<void()> onClose = [] {};
+    std::function<void(const eacp::FilePath& recording)> onExport =
+        [](const eacp::FilePath&) {};
 
     void open();
     void close();

@@ -32,6 +32,7 @@ struct Arguments
     bool listsScenes = false;
     bool measures = false;
     bool rendersMovie = false;
+    bool isTransparent = false;
 };
 
 double getNumber(const std::string& text)
@@ -81,6 +82,8 @@ Arguments parse(const std::vector<std::string>& words)
             arguments.measures = true;
         else if (word == "--movie")
             arguments.rendersMovie = true;
+        else if (word == "--transparent")
+            arguments.isTransparent = true;
         else if (word == "--size")
             arguments.size = next();
         else if (word == "--frames")
@@ -116,7 +119,9 @@ void printList()
 {
     for (auto* scene: getScenes())
     {
-        std::printf("  %s\n", std::string {scene->id}.c_str());
+        std::printf("  %s%s\n",
+                    std::string {scene->id}.c_str(),
+                    scene->canBeTransparent() ? " (can be --transparent)" : "");
         printControls(scene->controls);
     }
 
@@ -136,10 +141,12 @@ int printUsage()
         " [height = 720]\n"
         "  [--set control=value]... [--palette id] [--wav file] [--silence]\n"
         "  [--then-silence seconds] [--scale pixels-per-point]\n"
+        "  [--transparent, which leaves out the background if the scene can]\n"
         "ShaderVSTSnapshot --benchmark [scene-id...] [--size WxH] [--frames N]\n"
         "  [--set scene.control=value]... [--palette id]\n"
         "ShaderVSTSnapshot --movie <performance.shadervst> <file.mp4>\n"
         "  [width = 1920] [height = 1080] [frames-per-second = 60]\n"
+        "  [--transparent, for a .mov file without the background]\n"
         "ShaderVSTSnapshot --list\n");
     printList();
     return EXIT_FAILURE;
@@ -227,6 +234,11 @@ int writeSnapshot(const Arguments& arguments)
 
     auto renderer = HeadlessRenderer {scene, width, height, arguments.scale};
     renderer.palette = &getChosenPalette(arguments);
+    renderer.transparentBackground = arguments.isTransparent;
+
+    if (arguments.isTransparent && !scene.canBeTransparent())
+        std::printf("%s has no background to leave out: it stays opaque\n",
+                    words[0].c_str());
 
     for (auto& setting: arguments.settings)
         renderer.applySetting(setting);
@@ -273,6 +285,7 @@ int renderMovie(const Arguments& arguments)
     setNumber(2, options.format.width);
     setNumber(3, options.format.height);
     setNumber(4, options.format.framesPerSecond);
+    options.format.transparentBackground = arguments.isTransparent;
 
     auto stopwatch = eacp::Time::Stopwatch {};
     auto problem = std::string {};

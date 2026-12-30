@@ -16,7 +16,7 @@ namespace
 {
 bool replaceByCopy(const eacp::FilePath& from, const eacp::FilePath& to)
 {
-    auto copy = eacp::TemporaryFile {to.parentDirectory(), ".mp4"};
+    auto copy = eacp::TemporaryFile {to.parentDirectory(), to.extension()};
 
     if (!Files::copyFile(from, copy.path()))
         return false;

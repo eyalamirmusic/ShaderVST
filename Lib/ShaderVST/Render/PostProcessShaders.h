@@ -7,6 +7,12 @@ namespace ShaderVST::Detail
 using namespace eacp::GPU;
 
 inline constexpr auto brightestInput = 32.f;
+inline constexpr auto faintestGlow = 1.f / 255.f;
+
+inline Float getBrightest(const Float3& colour)
+{
+    return max(max(colour.x(), colour.y()), colour.z());
+}
 
 inline constexpr auto linearClamp =
     TextureSampling {TextureFilter::Linear, TextureAddressMode::Clamp};
@@ -42,7 +48,7 @@ struct BloomShrinkShader final : ShaderProgram
         // flickers as a large glow.
         auto weigh = [&](const Float3& box, float share)
         {
-            auto weight = share / (1.f + getBrightness(box) * steadiness);
+            auto weight = share / (1.f + getBrightest(box) * steadiness);
             return float4(box * weight, weight);
         };
 
@@ -53,17 +59,12 @@ struct BloomShrinkShader final : ShaderProgram
                    + weigh(boxAt(1.f, 1.f, 1.f), 0.125f);
         auto colour = sum.xyz() / sum.w();
 
-        auto brightness = getBrightness(colour);
+        auto brightness = getBrightest(colour);
         auto rising = clamp(brightness - threshold + knee, 0.f, knee * 2.f);
         auto soft = rising * rising / (knee * 4.f + 0.0001f);
         auto kept = max(soft, brightness - threshold) / max(brightness, 0.0001f);
 
         setFragment(float4(colour * kept, 1.f));
-    }
-
-    static Float getBrightness(const Float3& colour)
-    {
-        return max(max(colour.x(), colour.y()), colour.z());
     }
 
     Uniform<Texture2D> source;
@@ -111,9 +112,11 @@ struct BloomSpreadShader final : ShaderProgram
     EACP_SHADER(source, texelWidth, texelHeight, amount)
 };
 
+// Opaque, or transparent with its colour premultiplied by its alpha.
 struct CompositeShader final : ShaderProgram
 {
-    CompositeShader()
+    explicit CompositeShader(bool transparentToUse)
+        : transparent(transparentToUse)
     {
         scene.sampling = linearClamp;
         bloom.sampling = linearClamp;
@@ -127,7 +130,8 @@ struct CompositeShader final : ShaderProgram
         auto uv = varying(getTextureCoordinates(position));
         setPosition(float4(position, 0.f, 1.f));
 
-        auto light = clamp(sample(scene, uv).xyz(), 0.f, brightestInput)
+        auto picture = sample(scene, uv);
+        auto light = clamp(picture.xyz(), 0.f, brightestInput)
                      + sample(bloom, uv).xyz() * bloomAmount;
 
         auto fromCentre = dot(centred, centred);
@@ -143,7 +147,23 @@ struct CompositeShader final : ShaderProgram
         auto grainy = noise * grain * (0.12f + lit * (1.f - lit * 0.75f));
         auto dither = (getHash(pixel) - 0.5f) * (1.5f / 255.f);
 
-        setFragment(float4(clamp(encoded + grainy + dither, 0.f, 1.f), 1.f));
+        if (!transparent)
+        {
+            setFragment(float4(clamp(encoded + grainy + dither, 0.f, 1.f), 1.f));
+            return;
+        }
+
+        // Light hides what is behind it only as far as it is bright, so that its hue
+        // stays pure over any background. Glow too faint to see is dropped, or it
+        // would veil the empty parts.
+        auto covered = clamp(picture.w(), 0.f, 1.f) * coverage;
+        auto brightest = getBrightest(encoded);
+        auto presence =
+            max(smoothstep(faintestGlow, faintestGlow * 5.f, brightest), covered);
+        auto textured = encoded + grainy * max(brightest, covered) + dither;
+        auto colour = clamp(textured * presence, 0.f, 1.f);
+
+        setFragment(float4(colour, max(getBrightest(colour), covered)));
     }
 
     static Float3 getToneMapped(const Float3& light)
@@ -161,7 +181,13 @@ struct CompositeShader final : ShaderProgram
     Uniform<Float> grain;
     Uniform<Float> grainOffset;
 
-    EACP_SHADER(scene, bloom, gain, bloomAmount, vignette, grain, grainOffset)
+    // How far the scene's own alpha counts. Only read when transparent.
+    Uniform<Float> coverage;
+
+    bool transparent;
+
+    EACP_SHADER(
+        scene, bloom, gain, bloomAmount, vignette, grain, grainOffset, coverage)
 };
 
 } // namespace ShaderVST::Detail

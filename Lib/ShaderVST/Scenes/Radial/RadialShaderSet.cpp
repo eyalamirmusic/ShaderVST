@@ -11,6 +11,9 @@ EACP_SHADER_SET()
     visit<Radial::KnotsKernel>(options.numBands, options.numHistoryRows);
     visit<Radial::TriggerKernel, Radial::WavesKernel, Radial::HeartShader>();
     visit<Radial::ContourKernel>(options.fftSize);
-    visit<Radial::BackdropShader>(options.numHistoryRows);
+
+    for (auto isClear: {false, true})
+        visit<Radial::BackdropShader>(options.numHistoryRows, isClear);
+
     visit<Radial::CrownShader>(options.numBands);
 }

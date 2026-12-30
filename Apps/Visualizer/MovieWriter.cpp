@@ -23,6 +23,8 @@ constexpr auto timescale = 600;
 // that is a hair below its tick a tick too early.
 constexpr auto aboveTick = 1.0e-7;
 
+// The same for HEVC with alpha: it needs fewer for the picture, and the rest go to the
+// alpha.
 constexpr auto bitsPerPixel = 0.16;
 
 [[noreturn]] void throwCannotWrite()
@@ -37,6 +39,12 @@ int getBitrate(const MovieFormat& format)
                             * format.framesPerSecond);
 }
 
+eacp::Video::VideoCodec getCodec(const MovieFormat& format)
+{
+    return format.transparentBackground ? eacp::Video::VideoCodec::HevcWithAlpha
+                                        : eacp::Video::VideoCodec::H264;
+}
+
 void checkFormat(const MovieFormat& format)
 {
     auto isEven = [](int size) { return size > 0 && size % 2 == 0; };
@@ -48,6 +56,19 @@ void checkFormat(const MovieFormat& format)
         throw std::runtime_error("A movie cannot have "
                                  + std::to_string(format.framesPerSecond)
                                  + " frames per second.");
+
+    if (!eacp::Video::canEncode(getCodec(format)))
+        throw std::runtime_error("This system cannot write movies with a "
+                                 "transparent background.");
+}
+
+void checkExtension(const eacp::FilePath& destination, const MovieFormat& format)
+{
+    auto extension = format.getExtension();
+
+    if (format.transparentBackground && !destination.hasExtension(extension))
+        throw std::runtime_error("A movie with a transparent background must be a "
+                                 + std::string {extension} + " file.");
 }
 } // namespace
 
@@ -57,9 +78,10 @@ MovieWriter::MovieWriter(const eacp::FilePath& destinationToUse,
     : destination(eacp::Files::absolute(destinationToUse))
     , format(formatToUse)
     , audio(audioToUse)
-    , file(destination.parentDirectory(), ".mp4")
+    , file(destination.parentDirectory(), format.getExtension())
 {
     checkFormat(format);
+    checkExtension(destination, format);
 
     if (!eacp::Files::isDirectory(destination.parentDirectory()))
         throw std::runtime_error("The folder for the movie does not exist.");
@@ -68,7 +90,7 @@ MovieWriter::MovieWriter(const eacp::FilePath& destinationToUse,
         return;
 
     // A sandboxed host may write only the file the user chose, and none beside it.
-    file = eacp::TemporaryFile {".mp4"};
+    file = eacp::TemporaryFile {format.getExtension()};
 
     if (!begin())
         throw std::runtime_error("The movie could not be started. Its folder may be "
@@ -81,7 +103,8 @@ bool MovieWriter::begin()
     spec.video = {.width = format.width,
                   .height = format.height,
                   .bitrate = getBitrate(format),
-                  .fps = format.framesPerSecond};
+                  .fps = format.framesPerSecond,
+                  .codec = getCodec(format)};
     spec.audio =
         eacp::Video::AudioSpec {.sampleRate = static_cast<int>(audio.sampleRate),
                                 .numChannels = audio.numChannels,

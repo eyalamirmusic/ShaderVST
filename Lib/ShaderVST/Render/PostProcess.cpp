@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace ShaderVST
 {
@@ -38,7 +39,8 @@ float getGrainOffset(double time)
 
 struct PostProcess::Shaders
 {
-    explicit Shaders(int outputSampleCount)
+    explicit Shaders(int outputSampleCountToUse)
+        : outputSampleCount(outputSampleCountToUse)
     {
         shrink.setVertices(screenQuad);
         shrink.prepare(getBloomPipeline(false));
@@ -46,13 +48,29 @@ struct PostProcess::Shaders
         spread.setVertices(screenQuad);
         spread.prepare(getBloomPipeline(true));
 
-        composite.setVertices(screenQuad);
-        composite.prepare(outputSampleCount);
+        getComposite(false);
     }
 
+    // The transparent one is made when it is first needed.
+    Detail::CompositeShader& getComposite(bool transparent)
+    {
+        auto& composite = transparent ? transparentComposite : opaqueComposite;
+
+        if (!composite)
+        {
+            composite.emplace(transparent);
+            composite->setVertices(screenQuad);
+            composite->prepare(outputSampleCount);
+        }
+
+        return *composite;
+    }
+
+    int outputSampleCount;
     Detail::BloomShrinkShader shrink;
     Detail::BloomSpreadShader spread;
-    Detail::CompositeShader composite;
+    std::optional<Detail::CompositeShader> opaqueComposite;
+    std::optional<Detail::CompositeShader> transparentComposite;
 };
 
 PostProcess::PostProcess(Device& deviceToUse, int outputSampleCount)
@@ -67,13 +85,14 @@ void PostProcess::render(Frame& frame,
                          const Texture& scene,
                          const ControlValues& look,
                          float brightness,
-                         double time)
+                         double time,
+                         Transparency transparency)
 {
     resize(scene.width(), scene.height());
     shrink(frame, scene, look.getFloat(Look::threshold));
     spread(frame);
 
-    auto& composite = shaders->composite;
+    auto& composite = shaders->getComposite(transparency != Transparency::None);
     composite.scene = scene;
     composite.bloom = levels[0];
     composite.gain = brightness * std::exp2(look.getFloat(Look::exposure));
@@ -81,6 +100,7 @@ void PostProcess::render(Frame& frame,
     composite.vignette = look.getFloat(Look::vignette);
     composite.grain = look.getFloat(Look::grain) * fullGrain;
     composite.grainOffset = getGrainOffset(time);
+    composite.coverage = transparency == Transparency::Coverage ? brightness : 0.f;
 
     auto pass = frame.beginPass();
     pass.draw(composite);

@@ -1,6 +1,7 @@
 #include "MovieControls.h"
 
 #include "MovieFile.h"
+#include "RecordingText.h"
 
 #include <eacp/Core/Threads/ThreadPool.h>
 #include <eacp/Core/Utils/Files.h>
@@ -19,11 +20,8 @@ namespace
 constexpr auto savedSeconds = 8.0;
 constexpr auto dragDistance = 4.f;
 
-// The second click of a double-click must not land on what took a button's place.
-constexpr auto settleSeconds = 0.4;
-
 constexpr auto gap = 6.f;
-constexpr auto makeWidth = 84.f;
+constexpr auto exportWidth = 66.f;
 constexpr auto cancelWidth = 54.f;
 constexpr auto saveWidth = 48.f;
 constexpr auto shortestBar = 40.f;
@@ -95,12 +93,14 @@ void MovieDragArea::paint(Graphics& g)
     g.setColour(theme.get(ThemeKeys::accent));
     g.drawRoundedRect(area, corner);
 
-    auto isLong = area.w >= roomForLongText;
     area.removeFromLeft(textMargin);
     paintGrip(g, area);
     area.removeFromLeft(gripWidth);
     g.setColour(theme.get(ThemeKeys::text));
-    g.drawText(isLong ? "Drag the movie from here" : "Drag", area);
+
+    for (auto* text: {"Drag the movie from here", "Drag the movie", "Drag"})
+        if (measureText(text, getHostFont()) <= area.w)
+            return g.drawText(text, area);
 }
 
 void MovieDragArea::mouseEnter(const MouseEvent&)
@@ -137,13 +137,13 @@ MovieControls::MovieControls(MovieSession& sessionToUse)
     : session(sessionToUse)
 {
     for (auto* child: std::initializer_list<Component*> {
-             &makeButton, &cancelButton, &saveButton, &dragArea})
+             &exportButton, &cancelButton, &saveButton, &dragArea})
         addChildComponent(*child);
 
-    makeButton.onClick = [this]
+    exportButton.onClick = [this]
     {
         if (hasSettled())
-            session.start(recording);
+            onExport(recording);
     };
     cancelButton.onClick = [this]
     {
@@ -167,12 +167,12 @@ bool MovieControls::hasSettled() const
 
 bool MovieControls::isSaving() const
 {
-    return !savingMovie.empty() && savingMovie == movie;
+    return !savingMovie.path.empty() && savingMovie == movie;
 }
 
 bool MovieControls::canShowSaved() const
 {
-    return !savedMovie.empty() && savedMovie == movie;
+    return !savedMovie.path.empty() && savedMovie == movie;
 }
 
 MovieControls::State MovieControls::findState(bool isUsable) const
@@ -183,7 +183,7 @@ MovieControls::State MovieControls::findState(bool isUsable) const
     if (session.isMaking(recording))
         return State::Making;
 
-    if (!movie.empty())
+    if (!movie.path.empty())
         return State::Ready;
 
     return session.isMaking() ? State::Waiting : State::CanMake;
@@ -203,7 +203,8 @@ std::string MovieControls::findStatus() const
     if (isSaving())
         return "Saving the movie...";
 
-    return canShowSaved() ? "Movie saved" : "Movie ready";
+    return canShowSaved() ? "Movie saved"
+                          : "Movie ready, " + getSettingsText(movie.format);
 }
 
 bool MovieControls::refresh(double seconds,
@@ -235,7 +236,7 @@ bool MovieControls::refresh(double seconds,
         return false;
 
     status = newStatus;
-    makeButton.setVisible(state == State::CanMake);
+    exportButton.setVisible(state == State::CanMake || state == State::Ready);
     cancelButton.setVisible(state == State::Making);
     saveButton.setVisible(state == State::Ready && !isSaving());
     saveButton.setText(canShowSaved() ? "Show" : "Save");
@@ -250,11 +251,11 @@ float MovieControls::getNarrowestWidth() const
     switch (state)
     {
         case State::CanMake:
-            return makeWidth;
+            return exportWidth;
         case State::Making:
             return shortestBar + gap + cancelWidth;
         case State::Ready:
-            return saveWidth + gap + narrowestDragArea;
+            return saveWidth + gap + narrowestDragArea + gap + exportWidth;
         default:
             return 0.f;
     }
@@ -263,14 +264,17 @@ float MovieControls::getNarrowestWidth() const
 void MovieControls::resized()
 {
     auto area = getLocalBounds();
-    makeButton.setBounds(area);
-
     auto withBar = area;
     cancelButton.setBounds(withBar.removeFromRight(cancelWidth));
+
+    if (state != State::Ready)
+        return exportButton.setBounds(area);
 
     // In one place, also while it is saved.
     saveButton.setBounds(area.removeFromLeft(saveWidth));
     area.removeFromLeft(gap);
+    exportButton.setBounds(area.removeFromRight(exportWidth));
+    area.removeFromRight(gap);
     dragArea.setBounds(area);
 }
 
@@ -311,8 +315,9 @@ void MovieControls::save()
     session.clearProblem();
 
     auto options = eacp::Apps::FileSaveOptions {};
-    options.allowedExtensions = {"mp4"};
-    options.suggestedName = eacp::Files::legalFileName(recording.stem() + ".mp4");
+    auto extension = std::string {movie.format.getExtension()};
+    options.allowedExtensions = {extension.substr(1)};
+    options.suggestedName = eacp::Files::legalFileName(recording.stem() + extension);
     options.title = "Save the movie";
 
     // The controls may be gone by the time either is called. The movie is saved anyway.
@@ -323,7 +328,7 @@ void MovieControls::save()
         if (chosen)
         {
             auto target = eacp::FilePath::fromNative(*chosen);
-            copyInBackground(source,
+            copyInBackground(source.path,
                              target,
                              copy,
                              [controls, source, target](bool hasSucceeded)
@@ -342,7 +347,7 @@ void MovieControls::save()
     choose(options, onChosen);
 }
 
-void MovieControls::finishSaving(const eacp::FilePath& saved,
+void MovieControls::finishSaving(const FinishedMovie& saved,
                                  const eacp::FilePath& target,
                                  bool hasSucceeded)
 {
@@ -374,7 +379,7 @@ void MovieControls::drag()
     auto controls = SafePointer<MovieControls> {*this};
     auto start = actions.startFileDrag;
 
-    if (start(*this, {movie.str()}, {}))
+    if (start(*this, {movie.path.str()}, {}))
         return;
 
     if (auto* self = controls.get())

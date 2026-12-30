@@ -90,6 +90,20 @@ auto tClicks = test("EditorRecording/savesBetweenTwoClicks") = []
     }
 };
 
+auto tPanelBox = test("EditorRecording/choosesASceneWithTheMouse") = []
+{
+    if (!canDraw())
+        return;
+
+    auto folder = TestFolder {};
+    auto plugin = RecordingPlugin {folder};
+    auto editor = RecordingEditor {plugin, 960.f, 600.f};
+    auto& scenes = *editor.find<eacp::UI::ComboBox>(editor.panel);
+    editor.letPass(0.5);
+    editor.choose(scenes, scenes.getItemText(1));
+    check(scenes.getSelectedIndex() == 1);
+};
+
 auto tHiddenPanel = test("EditorRecording/stopsFromTheIndicator") = []
 {
     if (!canDraw())

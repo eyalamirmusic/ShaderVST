@@ -13,12 +13,44 @@ editor costs it no frames.
    full disk.
 3. `PerformanceReader` reads the file back, and `listPerformances()` fills the
    `RecordingsList`.
-4. `MovieSession` runs one `MovieRender` at a time. For each frame, that draws the
+4. "Export..." in the `MovieControls`, on the list's rows and on the `RecordingCard`,
+   opens the `ExportPage`, where the user chooses the movie's size, frame rate and, where
+   the system can write one, a transparent background.
+5. `MovieSession` runs one `MovieRender` at a time. For each frame, that draws the
    `PerformancePicture`, adds the `PerformanceSound` and gives both to the
    `MovieWriter`.
-5. `MovieControls` saves a copy of the finished movie, or lets the user drag it out.
+6. `MovieControls` saves a copy of the finished movie, lets the user drag it out, or
+   opens the page again for another one.
 
-`ShaderVSTSnapshot --movie take.shadervst out.mp4` does step 4 without the plugin.
+`MovieSession::start()` takes the movie's settings, a `MovieFormat`. A new setting becomes
+a member of it, goes into the mark that `MovieFolder.cpp` writes, whose last four bytes
+still have room beside the transparency, and gets a row on the `ExportPage`, whose
+`numSettings` makes it taller. At the smallest editor size there is no room for another.
+
+The page starts with the settings of the recording's finished movie, or else with
+`getFormat()`: those of the last export since the plugin was loaded, and at first 1920 by
+1080 at 60 frames per second. It offers only what the `MovieWriter` takes: even sizes, and
+frame rates that divide 600.
+
+`ShaderVSTSnapshot --movie take.shadervst out.mp4` does step 5 without the plugin, and
+with `--transparent` and an `out.mov` it makes a transparent movie.
+
+## Transparent movies
+
+`MovieFormat::transparentBackground` makes a QuickTime .mov with HEVC and alpha instead of
+an .mp4 with H.264, which holds no alpha. Only Apple systems with that encoder can write
+one: `MovieRender::canBeTransparent()` tells, and the page leaves the row out elsewhere.
+
+- The scenes are drawn as "Without a background" in `AddingAScene.md` says. A scene that
+  cannot be transparent stays opaque in the same movie. The page reads which scenes the
+  recording shows, on a pool thread, and names those that stay solid. If all do, the
+  box cannot be ticked.
+- The view draws premultiplied colours, which eacp's encoder takes as they are. Where the
+  encoder cannot capture the view, `drawNextFrame()` and `renderToImage()` give straight
+  ones, which it multiplies. The movie's colours are premultiplied either way, and so is
+  what `Video::toImage()` returns for it.
+- The bitrate is the same as for H.264: HEVC needs less for the picture, and the alpha
+  gets the rest.
 
 The picture must depend on nothing but the file and the movie's format, to be the same
 every time: a scene may not read the clock or an unseeded random number. Neon Alley's
@@ -63,10 +95,21 @@ by the app and every host that runs no sandbox.
 
 - `Performances`: kept until the user deletes them. `RecordingLock` tells a file that is
   being recorded, by any process, from what a crash left.
-- `Movies`: one per recording, found by a mark at the end of the .mp4 and not by its
-  name. Deleting the last copy of a recording deletes its movie. One that is cancelled or
-  fails leaves nothing, and what a crash left half-made is removed after a day, when the
-  next movie starts.
+- `Movies`: one per recording, the last that was made, found by a mark at the end of the
+  .mp4 or .mov and not by its name. Deleting the last copy of a recording deletes its
+  movie. One that is cancelled or fails leaves only the movie that was there before, and
+  what a crash left half-made is removed after a day, when the next movie starts.
+
+The mark holds the recording's id and the movie's settings. Asked for the same settings
+again, a session gives back the finished movie. With others it makes a new one, which
+replaces the old one once it is complete, under the old one's name, as a host's project
+may refer to it. A transparent movie cannot take the name of a usual one, nor the other
+way round, as the extension differs: the new one is moved into the folder first, and then
+the old one is deleted. If a crash comes between, the later one counts, and the next movie
+removes the other. A copy of the old one that is under way still gets all of it. Windows may
+refuse to replace a file in use: the new movie then goes beside it, the later one counts,
+and the next movie removes the other. The first marks held no settings: those movies are
+1920 by 1080 at 60 frames per second.
 
 Tests give the sessions a folder of their own with `setFolder()`.
 

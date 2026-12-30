@@ -105,9 +105,10 @@ struct LiquidScene final : Scene
 {
     void prepare(Device& deviceToUse,
                  const Analyzer& analyzer,
-                 const SceneTarget& target) override
+                 const SceneTarget& targetToUse) override
     {
         device = &deviceToUse;
+        target = targetToUse;
 
         motion = makeBuffer(getInitialMotion());
         balls = makeBuffer(std::vector<float>(Liquid::numBalls * 4));
@@ -125,52 +126,70 @@ struct LiquidScene final : Scene
         poolKernel.balls = *balls;
         poolKernel.prepare(deviceToUse);
 
-        auto prepareProgram = [&](Liquid::LiquidProgram& program)
-        {
-            program.motion = *motion;
-            program.balls = *balls;
-            program.prepare(deviceToUse);
-        };
-
         prepareProgram(tileKernel);
         prepareProgram(marchKernel);
-        prepareProgram(bodyKernel);
         prepareProgram(backgroundKernel);
-        enlargeKernel.prepare(deviceToUse);
+        makePrograms(false);
+    }
 
-        smoothing.setVertices(screenQuad);
-        smoothing.prepare(target.getPipeline());
+    void prepareProgram(Liquid::LiquidProgram& program) const
+    {
+        program.motion = *motion;
+        program.balls = *balls;
+        program.prepare(*device);
+    }
+
+    // Those that depend on whether there is a backdrop. resize() binds the textures.
+    void makePrograms(bool withoutBackdrop)
+    {
+        prepareProgram(bodyKernel.emplace(withoutBackdrop));
+        enlargeKernel.emplace(withoutBackdrop).prepare(*device);
+
+        smoothing.emplace(withoutBackdrop);
+        smoothing->setVertices(screenQuad);
+        smoothing->prepare(target.getPipeline());
+
+        raymarchedSize = {};
+        fullSize = {};
     }
 
     void compute(ComputePass& pass, const SceneFrame& frame) override
     {
+        if (bodyKernel->withoutBackdrop != frame.transparentBackground)
+            makePrograms(frame.transparentBackground);
+
         followControls(frame);
         advance(pass, frame.delta);
         resize(frame);
 
         setCamera(tileKernel, frame);
         setCamera(marchKernel, frame);
-        setShading(bodyKernel, frame);
-        setShading(backgroundKernel, frame);
+        setShading(*bodyKernel, frame);
 
         pass.dispatch(tileKernel, tiles->width(), tiles->height());
         pass.barrier();
         pass.dispatch(marchKernel, hits->width(), hits->height());
         pass.barrier();
-        pass.dispatch(bodyKernel, body->width(), body->height());
+        pass.dispatch(*bodyKernel, body->width(), body->height());
         pass.barrier();
-        pass.dispatch(backgroundKernel, background->width(), background->height());
-        pass.barrier();
-        pass.dispatch(enlargeKernel, picture->width(), picture->height());
+
+        if (!frame.transparentBackground)
+        {
+            setShading(backgroundKernel, frame);
+            pass.dispatch(backgroundKernel, behind->width(), behind->height());
+            pass.barrier();
+        }
+
+        pass.dispatch(*enlargeKernel, picture->width(), picture->height());
         pass.barrier();
     }
 
     void draw(RenderPass& pass, const SceneFrame& frame) override
     {
-        smoothing.source = *picture;
-        smoothing.texelWidth = 1.f / static_cast<float>(frame.width);
-        smoothing.texelHeight = 1.f / static_cast<float>(frame.height);
-        pass.draw(smoothing);
+        smoothing->source = *picture;
+        smoothing->texelWidth = 1.f / static_cast<float>(frame.width);
+        smoothing->texelHeight = 1.f / static_cast<float>(frame.height);
+        pass.draw(*smoothing);
     }
 
     // The knobs glide, so that blobs grow and shrink rather than pop.
@@ -246,30 +265,39 @@ struct LiquidScene final : Scene
                                 TextureFormat::RG32Float);
             hits = makeTexture(raymarched, TextureFormat::RG32Float);
             body = makeTexture(raymarched, TextureFormat::RGBA16Float);
-            background = makeTexture(raymarched, TextureFormat::RGBA16Float);
+            behind = makeTexture(raymarched, TextureFormat::RGBA16Float);
 
             tileKernel.target = *tiles;
             marchKernel.tiles = *tiles;
             marchKernel.target = *hits;
-            bodyKernel.hits = *hits;
-            bodyKernel.target = *body;
-            backgroundKernel.body = *body;
-            backgroundKernel.target = *background;
-            enlargeKernel.body = *body;
-            enlargeKernel.background = *background;
-            enlargeKernel.sourceWidth = static_cast<float>(raymarched.width);
-            enlargeKernel.sourceHeight = static_cast<float>(raymarched.height);
+            bodyKernel->hits = *hits;
+            bodyKernel->target = *body;
+            enlargeKernel->body = *body;
+            enlargeKernel->sourceWidth = static_cast<float>(raymarched.width);
+            enlargeKernel->sourceHeight = static_cast<float>(raymarched.height);
+
+            if (bodyKernel->withoutBackdrop)
+            {
+                bodyKernel->opacity = *behind;
+                enlargeKernel->opacity = *behind;
+            }
+            else
+            {
+                backgroundKernel.body = *body;
+                backgroundKernel.target = *behind;
+                enlargeKernel->background = *behind;
+            }
         }
 
         if (full != fullSize)
         {
             picture = makeTexture(full, TextureFormat::RGBA16Float);
-            enlargeKernel.target = *picture;
-            enlargeKernel.width = static_cast<float>(full.width);
-            enlargeKernel.height = static_cast<float>(full.height);
+            enlargeKernel->target = *picture;
+            enlargeKernel->width = static_cast<float>(full.width);
+            enlargeKernel->height = static_cast<float>(full.height);
         }
 
-        enlargeKernel.enlargement =
+        enlargeKernel->enlargement =
             static_cast<float>(full.height) / static_cast<float>(raymarched.height);
         raymarchedSize = raymarched;
         fullSize = full;
@@ -345,6 +373,7 @@ struct LiquidScene final : Scene
     }
 
     Device* device = nullptr;
+    SceneTarget target;
 
     std::optional<Buffer> motion;
     std::optional<Buffer> balls;
@@ -354,7 +383,9 @@ struct LiquidScene final : Scene
     std::optional<Texture> tiles;
     std::optional<Texture> hits;
     std::optional<Texture> body;
-    std::optional<Texture> background;
+
+    // The background, or without one how much the body hides of what is behind it.
+    std::optional<Texture> behind;
     std::optional<Texture> picture;
     Size raymarchedSize;
     Size fullSize;
@@ -363,10 +394,10 @@ struct LiquidScene final : Scene
     Liquid::PoolKernel poolKernel;
     Liquid::TileKernel tileKernel;
     Liquid::MarchKernel marchKernel;
-    Liquid::BodyKernel bodyKernel;
+    std::optional<Liquid::BodyKernel> bodyKernel;
     Liquid::BackgroundKernel backgroundKernel;
-    Liquid::EnlargeKernel enlargeKernel;
-    Liquid::SmoothingShader smoothing;
+    std::optional<Liquid::EnlargeKernel> enlargeKernel;
+    std::optional<Liquid::SmoothingShader> smoothing;
 
     Material shown;
     float numBlobs = 0.f;
@@ -386,7 +417,8 @@ const SceneInfo& getLiquidScene()
                                             .category = "3D",
                                             .controls = controls,
                                             .create = makeScene<LiquidScene>,
-                                            .target = {.multisampled = false}};
+                                            .target = {.multisampled = false},
+                                            .transparency = Transparency::Coverage};
     return info;
 }
 

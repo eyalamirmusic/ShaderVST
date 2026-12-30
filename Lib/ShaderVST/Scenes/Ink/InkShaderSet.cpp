@@ -13,9 +13,11 @@ EACP_SHADER_SET()
           Ink::CurlKernel,
           Ink::PressureKernel,
           Ink::ProjectKernel,
-          Ink::AdvectDyeKernel,
-          Ink::InkShader>();
+          Ink::AdvectDyeKernel>();
     visit<Ink::ForceKernel>(rendererAnalyzerOptions.numBands);
     visit<Ink::DivergenceKernel>(rendererAnalyzerOptions.numBands);
     visit<Ink::EmissionKernel>(rendererAnalyzerOptions.numBands);
+
+    for (auto isClear: {false, true})
+        visit<Ink::InkShader>(isClear);
 }

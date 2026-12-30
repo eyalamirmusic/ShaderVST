@@ -98,6 +98,31 @@ struct ShadedProgram : LiquidProgram
             direction.x() * studioTurn.x() + direction.z() * studioTurn.y());
     }
 
+    Float3 getLamps(const Float3& studioDirection)
+    {
+        auto low = getMotion(Motion::low);
+        auto high = getMotion(Motion::high);
+
+        auto softbox = [&](const std::array<float, 3>& facing,
+                           float halfWidth,
+                           float halfHeight,
+                           float softness)
+        {
+            return getSoftbox(
+                studioDirection, facing, halfWidth, halfHeight, softness);
+        };
+
+        auto key = softbox({-0.62f, 0.78f, 0.52f}, 0.46f, 0.30f, 0.03f);
+        auto right = softbox({0.94f, 0.32f, 0.10f}, 0.16f, 0.85f, 0.035f);
+        auto left = softbox({-0.90f, 0.22f, -0.42f}, 0.20f, 0.75f, 0.05f);
+        auto top = softbox({0.22f, 0.80f, -0.66f}, 0.85f, 0.26f, 0.12f);
+
+        return (0.75f + middleColour * 0.25f) * (key * 5.f)
+               + lastColour * (right * (3.6f + high * 2.f))
+               + firstColour * (left * (3.6f + low * 1.5f))
+               + middleColour * (top * (1.6f + low * 1.6f));
+    }
+
     // The lamps and the walls around the liquid, seen only in it.
     void declareStudio()
     {
@@ -109,27 +134,7 @@ struct ShadedProgram : LiquidProgram
                 auto x = direction.get().x();
                 auto y = direction.get().y();
                 auto z = direction.get().z();
-                auto low = getMotion(Motion::low);
-                auto high = getMotion(Motion::high);
-
-                auto softbox = [&](const std::array<float, 3>& facing,
-                                   float halfWidth,
-                                   float halfHeight,
-                                   float softness)
-                {
-                    return getSoftbox(
-                        direction.get(), facing, halfWidth, halfHeight, softness);
-                };
-
-                auto key = softbox({-0.62f, 0.78f, 0.52f}, 0.46f, 0.30f, 0.03f);
-                auto right = softbox({0.94f, 0.32f, 0.10f}, 0.16f, 0.85f, 0.035f);
-                auto left = softbox({-0.90f, 0.22f, -0.42f}, 0.20f, 0.75f, 0.05f);
-                auto top = softbox({0.22f, 0.80f, -0.66f}, 0.85f, 0.26f, 0.12f);
-
-                auto lamps = (0.75f + middleColour * 0.25f) * (key * 5.f)
-                             + lastColour * (right * (3.6f + high * 2.f))
-                             + firstColour * (left * (3.6f + low * 1.5f))
-                             + middleColour * (top * (1.6f + low * 1.6f));
+                auto lamps = getLamps(direction.get());
 
                 auto walls = middleColour * (exp(abs(y) * -3.5f) * 0.34f)
                              + firstColour * (max(z * -1.f, 0.f) * 0.11f)
@@ -328,32 +333,84 @@ struct BodyKernel final : ShadedProgram
 {
     static constexpr auto shadedPast = 2.6f;
 
-    BodyKernel() { compile(); }
+    explicit BodyKernel(bool withoutBackdropToUse)
+        : withoutBackdrop(withoutBackdropToUse)
+    {
+        compile();
+    }
 
     void reflectMembers(ShaderVisitor& visitor) override
     {
         ShadedProgram::reflectMembers(visitor);
         EACP_GPU_FIELDS(visitor, hits, target)
+
+        if (withoutBackdrop)
+        {
+            EACP_GPU_FIELDS(visitor, opacity)
+        }
     }
 
     void define() override
     {
         declareShading();
+        declareBeyond();
 
         auto view = getView();
         auto cell = threadPosition();
         auto hit = var(load(hits, uint2(cell.x, cell.y), 0u));
         auto light = var(float3(constant(0.f), 0.f, 0.f));
 
-        auto shade = [&]
+        auto shadeBody = [&](Var<Float>* passing)
         {
-            auto position = var(view.eye + view.ray * hit.get().x());
-            light = clamp(getBody(position.get(), view.ray), 0.f, 24.f);
+            auto shade = [&]
+            {
+                auto position = var(view.eye + view.ray * hit.get().x());
+                light = clamp(getBody(position.get(), view.ray, passing), 0.f, 24.f);
+            };
+
+            ifThen(hit.get().y() < shadedPast, shade);
         };
 
-        ifThen(hit.get().y() < shadedPast, shade);
+        if (withoutBackdrop)
+        {
+            auto passing = var(0.f);
+            shadeBody(&passing);
+            auto hidden = 1.f - passing.get();
+            write(opacity, cell.x, cell.y, float4(hidden, hidden, hidden, 1.f));
+        }
+        else
+        {
+            shadeBody(nullptr);
+        }
+
         write(target, cell.x, cell.y, float4(light.get(), min(hit.get().y(), 8.f)));
     }
+
+    // What the glass shows of the world beyond it. Without a backdrop only the lamps
+    // are left, as sparks in it: the pool and the walls make way for what is really
+    // behind it.
+    void declareBeyond()
+    {
+        if (!withoutBackdrop)
+        {
+            getBeyond = getWorld;
+            return;
+        }
+
+        auto getLampsAlong = function<Float3(Float3)>(
+            "liquidLamps",
+            [&](Float3 direction)
+            { return getLamps(var(getStudioDirection(direction)).get()); });
+        getBeyond = [getLampsAlong](const Float3&, const Float3& direction)
+        { return getLampsAlong(direction); };
+    }
+
+    // Light, and the share of what is behind the glass that passes through it.
+    struct GlassLook
+    {
+        Float3 light;
+        Float passing;
+    };
 
     // Colours that change with the angle, as on oil or a shell.
     Float3 getFilm(const Float3& position, const Float3& normal, const Float& facing)
@@ -421,9 +478,9 @@ struct BodyKernel final : ShadedProgram
     }
 
     // Light through the body, coloured by how far it went.
-    Float3 getTransmitted(const Float3& position,
-                          const Float3& normal,
-                          const Float3& ray)
+    GlassLook getTransmitted(const Float3& position,
+                             const Float3& normal,
+                             const Float3& ray)
     {
         constexpr auto steps = 14u;
         constexpr auto dispersion = 0.035f;
@@ -461,9 +518,9 @@ struct BodyKernel final : ShadedProgram
         };
 
         auto longest =
-            var(getWorld(exit.get(), leave(refractionIndex - dispersion)));
+            var(getBeyond(exit.get(), leave(refractionIndex - dispersion)));
         auto shortest =
-            var(getWorld(exit.get(), leave(refractionIndex + dispersion)));
+            var(getBeyond(exit.get(), leave(refractionIndex + dispersion)));
         auto behind = float3(longest.get().x(),
                              (longest.get().y() + shortest.get().y()) * 0.5f,
                              shortest.get().z());
@@ -478,10 +535,12 @@ struct BodyKernel final : ShadedProgram
         auto within = colour.get()
                       * ((1.f - exp(depth.get() * -1.1f)) * (0.05f + low * 0.28f));
 
-        return behind * tint + within;
+        return {behind * tint + within, (tint.x() + tint.y() + tint.z()) / 3.f};
     }
 
-    Float3 getBody(const Float3& position, const Float3& ray)
+    // Passing gets the share of what is behind the body that passes through it. Null
+    // with a backdrop, as compilers warn of a variable that is never read.
+    Float3 getBody(const Float3& position, const Float3& ray, Var<Float>* passing)
     {
         constexpr auto ripples =
             std::array<Wave, numShimmers> {{{17.f, 11.f, -14.f, 0.0021f},
@@ -510,7 +569,10 @@ struct BodyKernel final : ShadedProgram
         auto addGlass = [&]
         {
             auto through = getTransmitted(position, normal.get(), ray);
-            beneath = through * clearness;
+            beneath = through.light * clearness;
+
+            if (passing != nullptr)
+                *passing = through.passing * clearness * (1.f - fresnel.get());
         };
 
         auto addInk = [&]
@@ -563,8 +625,14 @@ struct BodyKernel final : ShadedProgram
                + lastColour * (second * (5.f + high * 6.f));
     }
 
+    bool withoutBackdrop;
+    std::function<Float3(Float3, Float3)> getBeyond;
+
     Uniform<Texture2D> hits;
     Uniform<WritableTexture2D> target;
+
+    // How much the body hides of what is behind it. Only written without a backdrop.
+    Uniform<WritableTexture2D> opacity;
 };
 
 // The pool, the backdrop and the glow in the air, wherever the body does not hide them.

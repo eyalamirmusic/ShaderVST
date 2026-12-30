@@ -4,6 +4,7 @@
 #include "BandFollower.h"
 #include "Loudness.h"
 #include "Palette.h"
+#include "Transparency.h"
 
 #include <ShaderVST/Controls/ControlValues.h>
 
@@ -64,6 +65,9 @@ struct SceneFrame
 
     // Pixels per point, for line widths and point sizes.
     float pixelScale = 1.f;
+
+    // Leave out the background. Never set for a scene without a Transparency.
+    bool transparentBackground = false;
 };
 
 // One visualization. Message thread only. Its device and analyzer outlive it; a
@@ -90,9 +94,10 @@ public:
     virtual void compute(eacp::GPU::ComputePass& pass, const SceneFrame& frame);
     virtual void draw(eacp::GPU::RenderPass& pass, const SceneFrame& frame);
 
-    // Calls compute() and draw(), each in a pass of its own. Override it to record
-    // the whole picture into the target instead, with any passes, for example with
-    // another library's renderer. No pass is open, and the target is not cleared.
+    // Calls compute() and draw(), each in a pass of its own, on black that is empty if
+    // the background is transparent and else opaque. Override it to record the whole
+    // picture into the target instead, with any passes, for example with another
+    // library's renderer. No pass is open, and the target is not cleared.
     virtual void render(eacp::GPU::Frame& frame,
                         const eacp::GPU::Texture& target,
                         const SceneFrame& sceneFrame);
@@ -118,6 +123,12 @@ struct SceneInfo
     std::span<const Control> controls;
     MakeASound::OwningPointer<Scene> (*create)();
     SceneTargetOptions target = {};
+    Transparency transparency = Transparency::None;
+
+    bool canBeTransparent() const noexcept
+    {
+        return transparency != Transparency::None;
+    }
 };
 
 template <typename SceneType>

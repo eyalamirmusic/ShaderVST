@@ -254,7 +254,11 @@ struct GalaxyScene final : Scene
 
         starShader.halfWidth = camera.halfWidth;
         starShader.halfHeight = camera.halfHeight;
-        pass.drawInstanced(starShader, values.getInt(starCount));
+
+        auto numSkipped =
+            frame.transparentBackground ? static_cast<int>(numBackdropStars) : 0;
+        pass.drawInstanced(
+            starShader, values.getInt(starCount) - numSkipped, numSkipped);
     }
 
     int numBands = 0;
@@ -278,7 +282,8 @@ const SceneInfo& getGalaxyScene()
                                             .category = "Particles",
                                             .controls = controls,
                                             .create = makeScene<GalaxyScene>,
-                                            .target = {.multisampled = false}};
+                                            .target = {.multisampled = false},
+                                            .transparency = Transparency::Light};
     return info;
 }
 

@@ -27,10 +27,11 @@ public:
     MovieSession(const MovieSession&) = delete;
     MovieSession& operator=(const MovieSession&) = delete;
 
-    // Does nothing while another movie is made.
-    void start(const eacp::FilePath& recording);
+    // Does nothing while another movie is made, or if the recording's movie has this
+    // format already. One of another format is replaced once the new one is finished.
+    void start(const eacp::FilePath& recording, const MovieFormat& wantedFormat);
 
-    // Leaves nothing behind.
+    // Leaves nothing behind but the movie that was there before, as an error does.
     void cancel();
 
     bool isMaking() const { return job != nullptr; }
@@ -39,8 +40,9 @@ public:
     // From 0 to 1.
     double getProgress() const;
 
-    // Of a recording that has a finished one, or else empty.
-    eacp::FilePath getMovie(const eacp::FilePath& recording) const;
+    // The latest that was finished of the recording, also while it is made again. Its
+    // path is empty if there is none.
+    FinishedMovie getMovie(const eacp::FilePath& recording) const;
 
     // False once somebody has deleted the file, which this then knows and reports.
     bool checkIsThere(const eacp::FilePath& recording);
@@ -56,7 +58,7 @@ public:
     void report(const std::string& problem) { recordings.report(problem); }
     void clearProblem() { recordings.clearProblem(); }
 
-    using MoviesByPath = std::unordered_map<std::string, eacp::FilePath>;
+    using MoviesByPath = std::unordered_map<std::string, FinishedMovie>;
 
     // Any thread: it opens every file.
     static MoviesByPath findMoviesOf(const std::vector<ListedPerformance>& entries,
@@ -71,7 +73,8 @@ public:
     // Only while no movie is made, and no editor is open.
     void setFolder(const eacp::FilePath& newFolder);
 
-    // Of the movies that are started from now on.
+    // What the editors start movies with.
+    const MovieFormat& getFormat() const { return format; }
     void setFormat(const MovieFormat& newFormat) { format = newFormat; }
 
 private:
@@ -79,6 +82,7 @@ private:
     {
         eacp::FilePath recording;
         RecordingId id;
+        MovieFormat format;
         eacp::TemporaryFile file;
 
         // Goes first.

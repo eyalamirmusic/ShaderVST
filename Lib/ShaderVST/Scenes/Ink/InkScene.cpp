@@ -28,10 +28,16 @@ struct InkScene final : Scene
 {
     void prepare(Device& device,
                  const Analyzer& analyzer,
-                 const SceneTarget& target) override
+                 const SceneTarget& targetToUse) override
     {
+        target = targetToUse;
         simulation.emplace(device, analyzer);
-        shader.emplace();
+        makeShader(false);
+    }
+
+    void makeShader(bool isClear)
+    {
+        shader.emplace(isClear);
         shader->setVertices(screenQuad);
         shader->prepare(target.getPipeline());
     }
@@ -52,6 +58,10 @@ struct InkScene final : Scene
     void draw(RenderPass& pass, const SceneFrame& frame) override
     {
         auto& values = frame.controls;
+
+        if (shader->isClear != frame.transparentBackground)
+            makeShader(frame.transparentBackground);
+
         shader->dye = simulation->getDye();
         shader->velocity = simulation->getVelocity();
         shader->paletteColours = frame.paletteColours;
@@ -63,6 +73,7 @@ struct InkScene final : Scene
         pass.draw(*shader);
     }
 
+    SceneTarget target;
     std::optional<Ink::Simulation> simulation;
     std::optional<Ink::InkShader> shader;
 };
@@ -76,7 +87,8 @@ const SceneInfo& getInkScene()
                    .category = "Simulation",
                    .controls = controls,
                    .create = makeScene<InkScene>,
-                   .target = {.multisampled = false, .mostPixels = 4.0e6f}};
+                   .target = {.multisampled = false, .mostPixels = 4.0e6f},
+                   .transparency = Transparency::Coverage};
     return info;
 }
 

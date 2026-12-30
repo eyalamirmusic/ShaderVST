@@ -14,7 +14,8 @@ MovieSession::MovieSession(PerformanceSession& recordingsToUse)
 {
 }
 
-void MovieSession::start(const eacp::FilePath& recording)
+void MovieSession::start(const eacp::FilePath& recording,
+                         const MovieFormat& wantedFormat)
 {
     if (isMaking())
         return;
@@ -34,16 +35,22 @@ void MovieSession::start(const eacp::FilePath& recording)
     {
         movies[recording.str()] = found->second;
         ++revision;
-        return;
+
+        if (found->second.format == wantedFormat)
+            return;
     }
 
     removeAbandonedMovies(folder);
     recordings.clearProblem();
-    job =
-        std::make_unique<Job>(recording, *id, eacp::TemporaryFile {folder, ".mp4"});
+    job = std::make_unique<Job>(
+        recording,
+        *id,
+        wantedFormat,
+        eacp::TemporaryFile {folder, wantedFormat.getExtension()});
     job->render = std::make_unique<MovieRender>(
-        MovieOptions {
-            .performance = recording, .movie = job->file.path(), .format = format},
+        MovieOptions {.performance = recording,
+                      .movie = job->file.path(),
+                      .format = wantedFormat},
         [this](const std::string& error) { finish(error); });
 }
 
@@ -64,8 +71,9 @@ void MovieSession::finish(const std::string& error)
 
     try
     {
-        movies[recording.str()] =
-            keepMovie(finished->file.path(), folder, finished->id, recording.stem());
+        auto movie = FinishedMovie {finished->file.path(), finished->format};
+        movie.path = keepMovie(movie, folder, finished->id, recording.stem());
+        movies[recording.str()] = movie;
     }
     catch (const std::exception& problem)
     {
@@ -88,15 +96,15 @@ double MovieSession::getProgress() const
     return isMaking() ? job->render->getProgress() : 0.0;
 }
 
-eacp::FilePath MovieSession::getMovie(const eacp::FilePath& recording) const
+FinishedMovie MovieSession::getMovie(const eacp::FilePath& recording) const
 {
     auto found = movies.find(recording.str());
-    return found != movies.end() ? found->second : eacp::FilePath {};
+    return found != movies.end() ? found->second : FinishedMovie {};
 }
 
 bool MovieSession::checkIsThere(const eacp::FilePath& recording)
 {
-    if (Files::isFile(getMovie(recording)))
+    if (Files::isFile(getMovie(recording).path))
         return true;
 
     movies.erase(recording.str());

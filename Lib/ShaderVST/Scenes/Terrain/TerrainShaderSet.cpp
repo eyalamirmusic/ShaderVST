@@ -8,5 +8,11 @@ EACP_SHADER_SET()
 {
     visit<Terrain::RecordKernel>(rendererAnalyzerOptions.numBands);
     visit<Terrain::HeightKernel, Terrain::SlopeKernel, Terrain::MoodKernel>();
-    visit<Terrain::SkyShader, Terrain::GroundShader, Terrain::WaterShader>();
+    visit<Terrain::SkyShader>();
+
+    for (auto withoutSky: {false, true})
+    {
+        visit<Terrain::GroundShader>(withoutSky);
+        visit<Terrain::WaterShader>(withoutSky);
+    }
 }

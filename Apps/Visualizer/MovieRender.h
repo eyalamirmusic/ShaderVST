@@ -12,7 +12,8 @@ struct MovieOptions
 {
     eacp::FilePath performance {};
 
-    // An .mp4. One that is there is replaced once the movie is complete.
+    // With the format's extension. One that is there is replaced once the movie is
+    // complete.
     eacp::FilePath movie {};
 
     MovieFormat format {};
@@ -32,6 +33,9 @@ public:
 
     // False without a GPU, or where eacp cannot write movies.
     static bool isSupported();
+
+    // Whether this system can write movies with a transparent background.
+    static bool canBeTransparent();
 
     // Starts at once, but calls onFinished only later, once, from the event loop. It may
     // delete this object.

@@ -69,6 +69,10 @@ public:
     // until the next call. Fast when the frames go forward.
     const std::vector<RecordedControl>& getControls(std::int64_t frame);
 
+    // Every text that the control has from frame 0 on, once each. Empty for a control
+    // that was not recorded.
+    std::vector<std::string> getTexts(std::string_view controlId) const;
+
 private:
     struct AudioPiece
     {

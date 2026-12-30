@@ -89,9 +89,10 @@ struct TerrainScene final : Scene
 {
     void prepare(Device& deviceToUse,
                  const Analyzer& analyzer,
-                 const SceneTarget& target) override
+                 const SceneTarget& targetToUse) override
     {
         device = &deviceToUse;
+        target = targetToUse;
         makeBuffers();
 
         record.emplace(analyzer.getOptions().numBands);
@@ -113,24 +114,20 @@ struct TerrainScene final : Scene
         moodKernel.mood = *mood;
         moodKernel.prepare(deviceToUse);
 
-        prepare(picture, analyzer, target, 1);
-        prepare(reflection, analyzer, {.sampleCount = 1}, 2);
-
-        auto corners = {WaterVertex {-500.f, 5.f},
-                        WaterVertex {500.f, 5.f},
-                        WaterVertex {-500.f, -500.f},
-                        WaterVertex {-500.f, -500.f},
-                        WaterVertex {500.f, 5.f},
-                        WaterVertex {500.f, -500.f}};
-        water.setVertices(std::vector<WaterVertex> {corners});
-        bind(water, analyzer);
-        water.prepare(target.getPipeline(BlendMode::None, true));
+        constexpr auto reflectionTarget = SceneTarget {.sampleCount = 1};
+        prepareSky(picture, analyzer, target);
+        prepareSky(reflection, analyzer, reflectionTarget);
+        makeGround(reflection, analyzer, reflectionTarget, 2, false);
+        makeSurfaces(analyzer, false);
     }
 
     void render(Frame& frame,
-                const Texture& target,
+                const Texture& texture,
                 const SceneFrame& sceneFrame) override
     {
+        if (water->withoutSky != sceneFrame.transparentBackground)
+            makeSurfaces(sceneFrame.analyzer, sceneFrame.transparentBackground);
+
         auto& values = sceneFrame.controls;
         phase = std::fmod(phase + sceneFrame.delta, 20000.f);
         auto camera = Camera {values.getFloat(cameraHeight),
@@ -149,7 +146,9 @@ struct TerrainScene final : Scene
             drawView(pass, reflection, sceneFrame, camera, true);
         }
 
-        auto pass = frame.beginPass(target, {.label = "Terrain"});
+        auto emptiness = sceneFrame.transparentBackground ? 0.f : 1.f;
+        auto pass = frame.beginPass(
+            texture, {.clearColor = {0.f, 0.f, 0.f, emptiness}, .label = "Terrain"});
         drawView(pass, picture, sceneFrame, camera, false);
     }
 
@@ -157,7 +156,7 @@ private:
     struct View
     {
         SkyShader sky;
-        GroundShader ground;
+        std::optional<GroundShader> ground;
     };
 
     void makeBuffers()
@@ -175,20 +174,48 @@ private:
         mood.emplace(makeSilent(Analyzer::numEnergies));
     }
 
-    void prepare(View& view,
-                 const Analyzer& analyzer,
-                 const SceneTarget& target,
-                 int stride)
+    void prepareSky(View& view,
+                    const Analyzer& analyzer,
+                    const SceneTarget& viewTarget) const
     {
         view.sky.setVertices(screenQuad);
         bind(view.sky, analyzer);
-        view.sky.prepare(target.getPipeline());
+        view.sky.prepare(viewTarget.getPipeline());
+    }
 
-        makeMesh(view.ground, stride);
-        view.ground.ground = *ground;
-        view.ground.slopes = *slopes;
-        bind(view.ground, analyzer);
-        view.ground.prepare(target.getPipeline(BlendMode::None, true));
+    void makeGround(View& view,
+                    const Analyzer& analyzer,
+                    const SceneTarget& viewTarget,
+                    int stride,
+                    bool withoutSky) const
+    {
+        auto& land = view.ground.emplace(withoutSky);
+        makeMesh(land, stride);
+        land.ground = *ground;
+        land.slopes = *slopes;
+        bind(land, analyzer);
+        land.prepare(viewTarget.getPipeline(BlendMode::None, true));
+    }
+
+    void makeWater(const Analyzer& analyzer, bool withoutSky)
+    {
+        auto corners = {WaterVertex {-500.f, 5.f},
+                        WaterVertex {500.f, 5.f},
+                        WaterVertex {-500.f, -500.f},
+                        WaterVertex {-500.f, -500.f},
+                        WaterVertex {500.f, 5.f},
+                        WaterVertex {500.f, -500.f}};
+        water.emplace(withoutSky);
+        water->setVertices(std::vector<WaterVertex> {corners});
+        bind(*water, analyzer);
+        water->prepare(target.getPipeline(BlendMode::None, true));
+    }
+
+    // The ground and the water of the picture. Those in the reflection keep the sky.
+    void makeSurfaces(const Analyzer& analyzer, bool withoutSky)
+    {
+        makeGround(picture, analyzer, target, 1, withoutSky);
+        makeWater(analyzer, withoutSky);
     }
 
     void bind(Landscape& shader, const Analyzer& analyzer) const
@@ -247,7 +274,6 @@ private:
         descriptor.renderTarget = true;
         descriptor.depth = true;
         mirrored.emplace(device->makeTexture(descriptor));
-        water.mirrored = *mirrored;
     }
 
     static float getSpread(const Camera& camera) { return camera.halfWidth; }
@@ -315,22 +341,13 @@ private:
         auto upright = isMirrored ? -1.f : 1.f;
         auto resolution = isMirrored ? 0.5f : 1.f;
 
-        auto& sky = view.sky;
-        light(sky, frame);
-        sky.forward = camera.forward;
-        sky.right = Camera::getScaled(camera.right, camera.halfWidth);
-        sky.up = Camera::getScaled(camera.up, camera.halfHeight);
-        sky.upright = upright;
-        sky.aurora = values.getFloat(aurora);
-        sky.pixelsPerUnit = static_cast<float>(frame.height) * 0.5f
-                            / (camera.halfHeight * frame.pixelScale);
-        sky.time = phase;
-        pass.draw(sky);
+        if (isMirrored || !frame.transparentBackground)
+            drawSky(pass, view.sky, frame, camera, upright);
 
         if (!isMirrored)
             drawWater(pass, frame, camera);
 
-        auto& land = view.ground;
+        auto& land = *view.ground;
         light(land, frame);
         land.viewProjection =
             camera.viewProjection * Mat4::scale(Vec3 {1.f, upright, 1.f});
@@ -345,16 +362,35 @@ private:
         pass.draw(land);
     }
 
+    void drawSky(RenderPass& pass,
+                 SkyShader& sky,
+                 const SceneFrame& frame,
+                 const Camera& camera,
+                 float upright)
+    {
+        light(sky, frame);
+        sky.forward = camera.forward;
+        sky.right = Camera::getScaled(camera.right, camera.halfWidth);
+        sky.up = Camera::getScaled(camera.up, camera.halfHeight);
+        sky.upright = upright;
+        sky.aurora = frame.controls.getFloat(aurora);
+        sky.pixelsPerUnit = static_cast<float>(frame.height) * 0.5f
+                            / (camera.halfHeight * frame.pixelScale);
+        sky.time = phase;
+        pass.draw(sky);
+    }
+
     void drawWater(RenderPass& pass, const SceneFrame& frame, const Camera& camera)
     {
-        light(water, frame);
-        water.viewProjection = camera.viewProjection;
-        water.eye = camera.eye;
-        water.width = static_cast<float>(frame.width);
-        water.height = static_cast<float>(frame.height);
-        water.scroll = scroll;
-        water.time = phase;
-        pass.draw(water);
+        light(*water, frame);
+        water->mirrored = *mirrored;
+        water->viewProjection = camera.viewProjection;
+        water->eye = camera.eye;
+        water->width = static_cast<float>(frame.width);
+        water->height = static_cast<float>(frame.height);
+        water->scroll = scroll;
+        water->time = phase;
+        pass.draw(*water);
     }
 
     static void light(Landscape& shader, const SceneFrame& frame)
@@ -365,6 +401,7 @@ private:
     }
 
     Device* device = nullptr;
+    SceneTarget target;
 
     std::optional<Buffer> levels;
     std::optional<Buffer> ground;
@@ -379,7 +416,7 @@ private:
 
     View picture;
     View reflection;
-    WaterShader water;
+    std::optional<WaterShader> water;
 
     float scroll = 0.f;
     float phase = 0.f;
@@ -393,7 +430,8 @@ const SceneInfo& getTerrainScene()
                                             .name = "Terrain",
                                             .category = "3D",
                                             .controls = controls,
-                                            .create = makeScene<TerrainScene>};
+                                            .create = makeScene<TerrainScene>,
+                                            .transparency = Transparency::Coverage};
     return info;
 }
 

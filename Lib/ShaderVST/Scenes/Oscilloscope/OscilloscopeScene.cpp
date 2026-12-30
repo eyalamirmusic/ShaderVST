@@ -77,8 +77,11 @@ struct OscilloscopeScene final : Scene
 {
     struct Tube
     {
-        Tube(Device& device, const Analyzer& analyzer, const SceneTarget& target)
-            : numSamples(analyzer.getOptions().fftSize)
+        Tube(Device& device,
+             const Analyzer& analyzer,
+             const SceneTarget& targetToUse)
+            : target(targetToUse)
+            , numSamples(analyzer.getOptions().fftSize)
             , smooth(makeFloats(device, numSamples))
             , scores(makeFloats(device, numTriggers))
             , summaries(makeFloats(
@@ -119,11 +122,18 @@ struct OscilloscopeScene final : Scene
             beamShader.prepare(getLightPipeline(BlendMode::Additive));
             phosphorShader.setVertices(screenQuad);
             phosphorShader.prepare(getLightPipeline(BlendMode::None));
-            glassShader.setVertices(screenQuad);
-            glassShader.energies = analyzer.getEnergies();
-            glassShader.prepare(target.getPipeline());
+            makeGlass(analyzer, false);
         }
 
+        void makeGlass(const Analyzer& analyzer, bool isClear)
+        {
+            glassShader.emplace(isClear);
+            glassShader->setVertices(screenQuad);
+            glassShader->energies = analyzer.getEnergies();
+            glassShader->prepare(target.getPipeline());
+        }
+
+        SceneTarget target;
         int numSamples;
 
         Buffer smooth;
@@ -142,7 +152,7 @@ struct OscilloscopeScene final : Scene
 
         BeamShader beamShader;
         PhosphorShader phosphorShader;
-        GlassShader glassShader;
+        std::optional<GlassShader> glassShader;
     };
 
     struct Light
@@ -271,7 +281,11 @@ struct OscilloscopeScene final : Scene
     {
         auto& values = sceneFrame.controls;
         auto currentMode = values.getChoice<Mode>(mode);
-        auto& shader = tube->glassShader;
+
+        if (tube->glassShader->isClear != sceneFrame.transparentBackground)
+            tube->makeGlass(sceneFrame.analyzer, sceneFrame.transparentBackground);
+
+        auto& shader = *tube->glassShader;
         shader.phosphor = light->phosphor;
         shader.beam = light->beam;
         shader.paletteColours = sceneFrame.paletteColours;
@@ -338,7 +352,8 @@ const SceneInfo& getOscilloscopeScene()
                                             .category = "2D",
                                             .controls = controls,
                                             .create = makeScene<OscilloscopeScene>,
-                                            .target = {.multisampled = false}};
+                                            .target = {.multisampled = false},
+                                            .transparency = Transparency::Light};
     return info;
 }
 

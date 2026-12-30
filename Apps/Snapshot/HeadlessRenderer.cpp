@@ -144,7 +144,8 @@ void HeadlessRenderer::render(eacp::GPU::Frame& frame)
                       .look = look.getValues(),
                       .analysis = analysis.getValues(),
                       .palette = *palette,
-                      .delta = advances ? 1.f / framesPerSecond : 0.f});
+                      .delta = advances ? 1.f / framesPerSecond : 0.f,
+                      .transparentBackground = transparentBackground});
 }
 
 } // namespace ShaderVST

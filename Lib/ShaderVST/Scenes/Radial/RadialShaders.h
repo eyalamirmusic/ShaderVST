@@ -106,11 +106,13 @@ struct LayerShader : BandShader<ShaderProgram>
     Uniform<Float> time;
 };
 
-// Everything beyond the ring: ripples, the waves of the beats, and stars.
+// Everything beyond the ring: ripples in a mist, the waves of the beats, and stars.
+// When clear, only the lines of the ripples and the waves, as light without alpha.
 struct BackdropShader final : LayerShader
 {
-    explicit BackdropShader(int numRowsToUse)
+    BackdropShader(int numRowsToUse, bool isClearToUse)
         : numRows(numRowsToUse)
+        , isClear(isClearToUse)
     {
         compile();
     }
@@ -119,7 +121,7 @@ struct BackdropShader final : LayerShader
     {
         auto position = beginLayer();
         auto radius = max(length(position), 0.00001f);
-        auto lit = var(getHalo(radius));
+        auto lit = var(isClear ? float3(radius * 0.f, 0.f, 0.f) : getHalo(radius));
 
         ifThen(radius > ringRadius - 0.02f,
                [&]
@@ -134,11 +136,13 @@ struct BackdropShader final : LayerShader
                               addRipples(lit, pushed.get(), turns.get(), radius);
                           });
 
-                   ifThen(starry > 0.f,
-                          [&] { lit = lit.get() + getStars(turns.get(), radius); });
+                   if (!isClear)
+                       ifThen(starry > 0.f,
+                              [&]
+                              { lit = lit.get() + getStars(turns.get(), radius); });
                });
 
-        setFragment(float4(lit.get(), 1.f));
+        setFragment(float4(lit.get(), isClear ? 0.f : 1.f));
     }
 
     static Float getOutwardFade(const Float& travelled)
@@ -208,7 +212,8 @@ struct BackdropShader final : LayerShader
         auto petalHeight =
             min(rippling, 1.f) * (0.5f * spacing) * (1.f - crowding * 0.4f);
 
-        lit = lit.get() + getMist(turns, rows.get()) * outside.get();
+        if (!isClear)
+            lit = lit.get() + getMist(turns, rows.get()) * outside.get();
 
         for (auto index = 0; index < ripplesPerPixel; ++index)
         {
@@ -317,6 +322,7 @@ struct BackdropShader final : LayerShader
     }
 
     int numRows;
+    bool isClear;
 
     Uniform<InputBuffer> energies;
     Uniform<InputBuffer> knots;

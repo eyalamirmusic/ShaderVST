@@ -31,7 +31,10 @@ find_library(SHADERVST_AUDIO_TOOLBOX AudioToolbox)
 mark_as_advanced(SHADERVST_AUDIO_TOOLBOX)
 
 if (SHADERVST_AUDIO_TOOLBOX)
-    target_sources(ShaderVSTMovieRenderTests PRIVATE MovieSound.cpp MovieSoundTests.cpp)
+    target_sources(ShaderVSTMovieRenderTests PRIVATE
+            MovieSound.cpp
+            MovieSoundTests.cpp
+            TransparentMovieTests.cpp)
     target_link_libraries(ShaderVSTMovieRenderTests PRIVATE
             "${SHADERVST_AUDIO_TOOLBOX}"
             "-framework CoreFoundation")

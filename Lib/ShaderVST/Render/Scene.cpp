@@ -29,7 +29,9 @@ void Scene::render(Frame& frame, const Texture& target, const SceneFrame& sceneF
         compute(pass, sceneFrame);
     }
 
-    auto pass = frame.beginPass(target, {.label = "Scene"});
+    auto emptiness = sceneFrame.transparentBackground ? 0.f : 1.f;
+    auto pass = frame.beginPass(
+        target, {.clearColor = {0.f, 0.f, 0.f, emptiness}, .label = "Scene"});
     draw(pass, sceneFrame);
 }
 

@@ -49,12 +49,19 @@ private:
     bool hasStarted = false;
 };
 
-// Makes the movie of one recording, shows how far it is, and gives it away once it is
-// finished: saved as a copy, which goes on without the controls, or dragged out.
+// Asks for the export of one recording, shows how far its movie is, and gives it away once
+// it is finished: saved as a copy, which goes on without the controls, or dragged out.
 class MovieControls final : public eacp::UI::Component
 {
 public:
     explicit MovieControls(MovieSession& sessionToUse);
+
+    // The second click of a double-click must not land on what took a button's place.
+    static constexpr auto settleSeconds = 0.4;
+
+    // To choose the settings and start the movie, also when there is one already.
+    std::function<void(const eacp::FilePath& recording)> onExport =
+        [](const eacp::FilePath&) {};
 
     enum class State
     {
@@ -84,7 +91,7 @@ public:
     // From the dialog to the end of the copy.
     bool isSaving() const;
 
-    const eacp::UI::Button& getMakeButton() const { return makeButton; }
+    const eacp::UI::Button& getExportButton() const { return exportButton; }
     const eacp::UI::Button& getCancelButton() const { return cancelButton; }
 
     // Says Show once the movie was saved, and shows the copy then.
@@ -102,30 +109,30 @@ private:
     bool hasSettled() const;
     bool canShowSaved() const;
     void save();
-    void finishSaving(const eacp::FilePath& saved,
+    void finishSaving(const FinishedMovie& saved,
                       const eacp::FilePath& target,
                       bool hasSucceeded);
     void showSavedFile();
     void drag();
 
     MovieSession& session;
-    eacp::UI::Button makeButton {"Make movie"};
+    eacp::UI::Button exportButton {"Export..."};
     eacp::UI::Button cancelButton {"Cancel"};
     eacp::UI::Button saveButton {"Save"};
     MovieDragArea dragArea;
 
     eacp::FilePath recording;
-    eacp::FilePath movie;
+    FinishedMovie movie;
     State state = State::Nothing;
     std::string status;
     int percent = 0;
     double secondsInState = 0.0;
 
     // Empty unless there is a dialog or a copy under way.
-    eacp::FilePath savingMovie;
+    FinishedMovie savingMovie;
 
     // The last one that was saved, for a while, and its copy.
-    eacp::FilePath savedMovie;
+    FinishedMovie savedMovie;
     eacp::FilePath savedFile;
     double savedShownFor = 0.0;
 };

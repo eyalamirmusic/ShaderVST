@@ -1,6 +1,7 @@
 #include "VisualizerEditor.h"
 
 #include "ControlPanel.h"
+#include "ExportPage.h"
 #include "FallbackMessage.h"
 #include "MovieRender.h"
 #include "RecordingCard.h"
@@ -55,6 +56,7 @@ UI::Theme makeTheme(const Palette& palette)
     theme.set(ThemeKeys::dimText, {0.62f, 0.64f, 0.7f});
     theme.set(ThemeKeys::accent, accent);
     theme.set(ThemeKeys::accentDim, {accent.r, accent.g, accent.b, 0.3f});
+    theme.set(ThemeKeys::checkboxTick, Color::black());
     theme.set(ThemeKeys::font, {defaultUIFontFamily(), 12.f});
 
     return theme;
@@ -69,7 +71,8 @@ bool isShortcut(const UI::KeyEvent& event)
 
 // The picture, and over it the panel that slides over its bottom edge, the recording's
 // indicator or the card of the saved one, and the list of recordings, which takes the
-// panel's place while it is open.
+// panel's place while it is open. The export page takes the place of what opened it, the
+// card or the list, which then comes back.
 struct VisualizerEditor::Content final : UI::Component
 {
     explicit Content(VisualizerPlugin& pluginToUse)
@@ -81,11 +84,13 @@ struct VisualizerEditor::Content final : UI::Component
         , indicator(plugin.recording)
         , card(plugin.recording, plugin.movies)
         , recordings(plugin.recording, plugin.movies)
+        , exportPage(plugin.movies)
     {
         setInterceptsMouseClicks(true);
         setWantsKeyboardFocus(true);
         addChildren({picture, panel});
         addChildComponent(recordings);
+        addChildComponent(exportPage);
         addChildComponent(indicator);
         addChildComponent(card);
 
@@ -95,6 +100,12 @@ struct VisualizerEditor::Content final : UI::Component
         panel.onShowRecordings = [this] { openRecordings(); };
         card.onShowRecordings = [this] { openRecordings(); };
         recordings.onClose = [this] { closeRecordings(); };
+        exportPage.onClose = [this] { closeExportPage(); };
+
+        auto openPage = [this](const eacp::FilePath& recording)
+        { openExportPage(recording); };
+        card.getMovieControls().onExport = openPage;
+        recordings.onExport = openPage;
     }
 
     void toggleRecording()
@@ -117,6 +128,33 @@ struct VisualizerEditor::Content final : UI::Component
         showPanel();
     }
 
+    void openExportPage(const eacp::FilePath& recording)
+    {
+        isExportingFromList = recordings.isOpen();
+        exportPage.open(recording);
+        recordings.close();
+    }
+
+    void closeExportPage()
+    {
+        exportPage.close();
+
+        if (isExportingFromList)
+            recordings.open();
+        else
+            showPanel();
+    }
+
+    bool isOverlayOpen() const { return recordings.isOpen() || exportPage.isOpen(); }
+
+    void closeOverlay()
+    {
+        if (exportPage.isOpen())
+            closeExportPage();
+        else
+            closeRecordings();
+    }
+
     void showRecording(double seconds)
     {
         auto& recording = plugin.recording;
@@ -131,17 +169,19 @@ struct VisualizerEditor::Content final : UI::Component
         // list shows it itself.
         auto area = getLocalBounds().inset(margin);
         indicator.refresh(seconds, area, !recordings.isOpen());
-        card.refresh(seconds, area, !indicator.isVisible() && !recordings.isOpen());
-        recordings.refresh(seconds, getRecordingsArea(area));
+        card.refresh(seconds, area, !indicator.isVisible() && !isOverlayOpen());
+        recordings.refresh(
+            seconds, getOverlayArea(area, RecordingsList::getWidthFor(area.w)));
+        exportPage.refresh(seconds,
+                           getOverlayArea(area, ExportPage::getWidthFor(area.w)));
     }
 
     // Below the indicator where there is no room beside it.
-    UI::Rect getRecordingsArea(UI::Rect area) const
+    UI::Rect getOverlayArea(UI::Rect area, float overlayWidth) const
     {
-        auto listEnd =
-            area.x + (area.w + RecordingsList::getWidthFor(area.w)) * 0.5f;
+        auto overlayEnd = area.x + (area.w + overlayWidth) * 0.5f;
 
-        if (indicator.isVisible() && indicator.getBounds().x < listEnd + margin)
+        if (indicator.isVisible() && indicator.getBounds().x < overlayEnd + margin)
             area.removeFromTop(indicator.getHeight() + margin);
 
         return area;
@@ -154,6 +194,10 @@ struct VisualizerEditor::Content final : UI::Component
 
         showRecording(seconds);
 
+        // A press on the open list of a box would give this the focus, and a box without
+        // it closes its list before anything is chosen.
+        setWantsKeyboardFocus(!panel.isInUse() && !exportPage.isChoosing());
+
         if (panel.refresh())
             placePanel();
 
@@ -162,7 +206,7 @@ struct VisualizerEditor::Content final : UI::Component
         if (panel.isInUse() || (pointer && panel.getBounds().contains(*pointer)))
             idleFor = 0.0;
 
-        auto isOpen = isPanelWanted && idleFor < idleSeconds && !recordings.isOpen();
+        auto isOpen = isPanelWanted && idleFor < idleSeconds && !isOverlayOpen();
         slidePanel(isOpen ? 1.f : 0.f, static_cast<float>(seconds));
     }
 
@@ -222,8 +266,8 @@ struct VisualizerEditor::Content final : UI::Component
 
     void togglePanel()
     {
-        if (recordings.isOpen())
-            closeRecordings();
+        if (isOverlayOpen())
+            closeOverlay();
         else if (isPanelWanted && idleFor < idleSeconds)
             hidePanel();
         else
@@ -241,8 +285,12 @@ struct VisualizerEditor::Content final : UI::Component
         if (event.button != Graphics::MouseButton::Left)
             return;
 
-        if (recordings.isOpen())
-            closeRecordings();
+        // The first click of a double-click may have closed the export page.
+        if (isOverlayOpen() && event.clickCount > 1)
+            return;
+
+        if (isOverlayOpen())
+            closeOverlay();
         else
             isPanelWanted ? hidePanel() : showPanel();
     }
@@ -264,9 +312,9 @@ struct VisualizerEditor::Content final : UI::Component
                         togglePanel();
                     return true;
                 case UI::KeyCode::Escape:
-                    if (!recordings.isOpen())
+                    if (!isOverlayOpen())
                         break;
-                    closeRecordings();
+                    closeOverlay();
                     return true;
                 default:
                     break;
@@ -294,6 +342,8 @@ struct VisualizerEditor::Content final : UI::Component
     RecordingIndicator indicator;
     RecordingCard card;
     RecordingsList recordings;
+    ExportPage exportPage;
+    bool isExportingFromList = false;
 
     // A recording is of no use where no movie can be made of it.
     const bool canRecord = MovieRender::isSupported();

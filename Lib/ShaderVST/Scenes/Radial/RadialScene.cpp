@@ -109,8 +109,10 @@ struct RadialScene final : Scene
 {
     void prepare(Device& device,
                  const Analyzer& analyzer,
-                 const SceneTarget& target) override
+                 const SceneTarget& targetToUse) override
     {
+        target = targetToUse;
+
         auto& options = analyzer.getOptions();
         numRows = options.numHistoryRows;
         rowSeconds = options.historyRowSeconds;
@@ -139,23 +141,41 @@ struct RadialScene final : Scene
         wavesKernel.ages = *waves;
         wavesKernel.prepare(device);
 
-        backdropShader.emplace(numRows);
+        crownShader.emplace(options.numBands);
+        crownShader->setVertices(screenQuad);
+        crownShader->levels = analyzer.getLevels();
+
+        heartShader.setVertices(screenQuad);
+        heartShader.energies = analyzer.getEnergies();
+        heartShader.onsets = analyzer.getOnsets();
+        heartShader.contour = *contour;
+
+        prepareLayers(analyzer, false);
+    }
+
+    void prepareLayers(const Analyzer& analyzer, bool isClear)
+    {
+        backdropShader.emplace(numRows, isClear);
         backdropShader->setVertices(screenQuad);
         backdropShader->energies = analyzer.getEnergies();
         backdropShader->knots = *knots;
         backdropShader->waves = *waves;
         backdropShader->prepare(target.getPipeline());
 
-        crownShader.emplace(options.numBands);
-        crownShader->setVertices(screenQuad);
-        crownShader->levels = analyzer.getLevels();
-        crownShader->prepare(target.getPipeline(BlendMode::AlphaBlend));
+        crownShader->prepare(target.getPipeline(
+            isClear ? BlendMode::AlphaBlendOntoTransparent : BlendMode::AlphaBlend));
+        heartShader.prepare(isClear ? getLightPipeline()
+                                    : target.getPipeline(BlendMode::Additive));
+    }
 
-        heartShader.setVertices(screenQuad);
-        heartShader.energies = analyzer.getEnergies();
-        heartShader.onsets = analyzer.getOnsets();
-        heartShader.contour = *contour;
-        heartShader.prepare(target.getPipeline(BlendMode::Additive));
+    // Adds colour, and leaves the alpha to what the light falls on.
+    RenderPipelineDescriptor getLightPipeline() const
+    {
+        auto descriptor = target.getPipeline(BlendMode::Additive);
+        auto blend = blendStateFor(BlendMode::Additive);
+        blend.sourceAlpha = BlendFactor::Zero;
+        descriptor.blend = blend;
+        return descriptor;
     }
 
     void compute(ComputePass& pass, const SceneFrame& frame) override
@@ -210,6 +230,9 @@ struct RadialScene final : Scene
         turned = getWrapped(turned + delta * values.getFloat(rotation) / 60.0, 1.0);
         drifted = getWrapped(drifted + delta * 0.7, 2.0 * pi);
         starsFlown = getWrapped(starsFlown + delta * 1.1, starRows);
+
+        if (backdropShader->isClear != frame.transparentBackground)
+            prepareLayers(frame.analyzer, frame.transparentBackground);
 
         setBackdrop(frame);
         setCrown(frame);
@@ -306,6 +329,7 @@ struct RadialScene final : Scene
                                  BufferUsage::Storage);
     }
 
+    SceneTarget target;
     int numRows = 0;
     double rowSeconds = 0.0;
     int smoothedRow = -1;
@@ -339,7 +363,8 @@ const SceneInfo& getRadialScene()
                                             .category = "2D",
                                             .controls = controls,
                                             .create = makeScene<RadialScene>,
-                                            .target = {.multisampled = false}};
+                                            .target = {.multisampled = false},
+                                            .transparency = Transparency::Coverage};
     return info;
 }
 

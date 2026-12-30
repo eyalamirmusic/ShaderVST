@@ -15,11 +15,30 @@ inline constexpr auto linearClamp =
 // Draws the body's outline at full size, from how far each of its pixels missed it.
 struct EnlargeKernel final : ComputeProgram
 {
-    EnlargeKernel()
+    explicit EnlargeKernel(bool withoutBackdropToUse)
+        : withoutBackdrop(withoutBackdropToUse)
     {
         body.sampling = linearClamp;
         background.sampling = linearClamp;
+        opacity.sampling = linearClamp;
         compile();
+    }
+
+    void reflectMembers(ShaderVisitor& visitor) override
+    {
+        EACP_GPU_FIELDS(visitor, body)
+
+        if (withoutBackdrop)
+        {
+            EACP_GPU_FIELDS(visitor, opacity)
+        }
+        else
+        {
+            EACP_GPU_FIELDS(visitor, background)
+        }
+
+        EACP_GPU_FIELDS(
+            visitor, target, width, height, sourceWidth, sourceHeight, enlargement)
     }
 
     void define() override
@@ -33,8 +52,11 @@ struct EnlargeKernel final : ComputeProgram
         auto coverage = var(1.f - smoothstep(0.05f, 1.05f, missed * enlargement));
         auto light = var(float3(constant(0.f), 0.f, 0.f));
 
-        ifThen(coverage.get() < 0.999f,
-               [&] { light = getSharp(background, uv) * (1.f - coverage.get()); });
+        auto addBackground = [&]
+        { light = getSharp(background, uv) * (1.f - coverage.get()); };
+
+        if (!withoutBackdrop)
+            ifThen(coverage.get() < 0.999f, addBackground);
 
         auto addBody = [&]
         {
@@ -44,7 +66,11 @@ struct EnlargeKernel final : ComputeProgram
         };
 
         ifThen(coverage.get() > 0.001f, addBody);
-        write(target, cell.x, cell.y, float4(light.get(), 1.f));
+
+        auto hidden = withoutBackdrop
+                          ? coverage.get() * sampleLevel(opacity, uv, 0.f).x()
+                          : constant(1.f);
+        write(target, cell.x, cell.y, float4(light.get(), hidden));
     }
 
     // Catmull-Rom, kept within the nearest pixels' range so that nothing rings.
@@ -94,8 +120,15 @@ struct EnlargeKernel final : ComputeProgram
         return clamp(sharp, darkest, brightest);
     }
 
+    bool withoutBackdrop;
+
     Uniform<Texture2D> body;
+
+    // Only one of them is bound: what is behind the body, or how much of it the body
+    // hides if that is left out.
     Uniform<Texture2D> background;
+    Uniform<Texture2D> opacity;
+
     Uniform<WritableTexture2D> target;
     Uniform<Float> width;
     Uniform<Float> height;
@@ -104,21 +137,13 @@ struct EnlargeKernel final : ComputeProgram
 
     // The picture's pixels for one of the body's.
     Uniform<Float> enlargement;
-
-    EACP_SHADER(body,
-                background,
-                target,
-                width,
-                height,
-                sourceWidth,
-                sourceHeight,
-                enlargement)
 };
 
 // Smooths the edges inside the picture along their direction.
 struct SmoothingShader final : ShaderProgram
 {
-    SmoothingShader()
+    explicit SmoothingShader(bool withoutBackdropToUse)
+        : withoutBackdrop(withoutBackdropToUse)
     {
         source.sampling = linearClamp;
         compile();
@@ -154,15 +179,33 @@ struct SmoothingShader final : ShaderProgram
         auto smallest = min(abs(along.x()), abs(along.y())) + 0.008f;
         auto edge = clamp(along / smallest, -3.f, 3.f);
 
-        auto narrow = (colourAt(edge * -0.167f) + colourAt(edge * 0.167f)) * 0.5f;
-        auto wide =
-            narrow * 0.5f + (colourAt(edge * -0.5f) + colourAt(edge * 0.5f)) * 0.25f;
-        auto wideLight = getPerceived(wide);
-        auto smoothed =
-            select(wideLight < darkest || wideLight > brightest, narrow, wide);
-        auto amount = smoothstep(0.04f, 0.12f, contrast);
+        auto getNarrow = [&](const auto& at)
+        { return (at(edge * -0.167f) + at(edge * 0.167f)) * 0.5f; };
+        auto getWide = [&](const auto& at, const auto& narrow)
+        { return narrow * 0.5f + (at(edge * -0.5f) + at(edge * 0.5f)) * 0.25f; };
 
-        setFragment(float4(mix(centre, smoothed, amount), 1.f));
+        auto narrow = getNarrow(colourAt);
+        auto wide = getWide(colourAt, narrow);
+        auto wideLight = getPerceived(wide);
+        auto isTooWide = wideLight < darkest || wideLight > brightest;
+        auto amount = smoothstep(0.04f, 0.12f, contrast);
+        auto colour = mix(centre, select(isTooWide, narrow, wide), amount);
+
+        if (!withoutBackdrop)
+        {
+            setFragment(float4(colour, 1.f));
+            return;
+        }
+
+        // Smoothed as the colour is, which is multiplied by it.
+        auto alphaAt = [&](const Float2& texels)
+        { return sample(source, uv + texels * texel).w(); };
+        auto narrowAlpha = getNarrow(alphaAt);
+        auto wideAlpha = getWide(alphaAt, narrowAlpha);
+        auto alpha = mix(alphaAt(float2(constant(0.f), 0.f)),
+                         select(isTooWide, narrowAlpha, wideAlpha),
+                         amount);
+        setFragment(float4(colour, alpha));
     }
 
     static Float getPerceived(const Float3& light)
@@ -170,6 +213,8 @@ struct SmoothingShader final : ShaderProgram
         auto luminance = max(getLuminance(light), 0.f);
         return sqrt(luminance / (luminance + 0.6f));
     }
+
+    bool withoutBackdrop;
 
     Uniform<Texture2D> source;
     Uniform<Float> texelWidth;

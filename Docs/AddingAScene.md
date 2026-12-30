@@ -87,6 +87,42 @@ example.
 - `Uniform<...>` members need `using namespace eacp::GPU` at namespace scope.
 - Name the analyzer's type only as `Analyzer`, from `Render/Analyzer.h`.
 
+## Without a background
+
+`RenderSettings::transparentBackground` draws a scene without its background, with
+alpha, for a movie that goes over another one. It is not a host parameter.
+`SceneInfo::transparency` says what the scene supports, and
+`SceneInfo::canBeTransparent()` whether it supports it at all:
+
+| `Transparency` | For | Alpha |
+| --- | --- | --- |
+| `None`, the default | a scene that fills the picture | always 1; the option changes nothing |
+| `Light` | a scene that only adds light to black | the brightest channel of the finished picture; the scene's own is ignored |
+| `Coverage` | a scene that also draws surfaces | the larger of the scene's own and the brightest channel |
+
+- When `frame.transparentBackground` is set, leave out the sky, haze or wall. It is
+  never set for a scene with `None`. A uniform that scales the background to 0 can
+  round the usual picture differently, so make it a variant of the shader, listed in
+  the shader set, or skip a draw.
+- With `Coverage` the scene's alpha is how much a surface hides, from 0 to 1, and its
+  colour is multiplied by it. A dark surface needs it: without it, it would turn into
+  glass. `Scenes/Spectrum` is the example.
+  - The target starts at alpha 0. `BlendMode::AlphaBlendOntoTransparent` keeps the
+    alpha right, and `AlphaBlend` does not.
+  - `BlendMode::Additive` also adds the shader's alpha, usually 1, which would cover
+    everything the light touches. For light, set the pipeline's `blend` to
+    `blendStateFor(BlendMode::Additive)` with a `sourceAlpha` of `BlendFactor::Zero`.
+  - A scene that overrides `render()` clears to alpha 0 by itself.
+  - Fog that fades a surface into the sky fades it out instead, or a band of the sky's
+    colour is left at the horizon: `getFadedOut()` in `Scenes/Terrain`.
+  - Glass covers less where it lets light through. `Scenes/Liquid` writes how much it
+    covers to a texture of its own, beside its colour.
+- The bloom, exposure, vignette, grain and fade-in are handled by `PostProcess`, whose
+  result is premultiplied. Over black it looks like the usual picture without its
+  background.
+- `ShaderVSTSnapshot name out.png --transparent` writes it to a PNG with alpha. Look at
+  it over black, white and something in between.
+
 ## Precompiled shaders
 
 Every shader is compiled at build time and embedded. One that is not listed still

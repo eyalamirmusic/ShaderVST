@@ -18,6 +18,11 @@ bool MovieRender::isSupported()
     return false;
 }
 
+bool MovieRender::canBeTransparent()
+{
+    return false;
+}
+
 MovieRender::MovieRender(const MovieOptions&, OnFinished onFinished)
     : native(std::make_shared<Native>(std::move(onFinished)))
 {

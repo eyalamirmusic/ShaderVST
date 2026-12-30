@@ -153,6 +153,8 @@ std::unique_ptr<RecordingRow> RecordingsList::makeRow(const ListedPerformance& e
     row->onRename = [this, row = row.get()](const std::string& newName)
     { renameRow(*row, newName); };
     row->onDelete = [this, row = row.get()] { deleteRow(*row); };
+    row->getMovieControls().onExport = [this](const eacp::FilePath& recording)
+    { onExport(recording); };
     content.addChildComponent(*row);
     return row;
 }
@@ -309,8 +311,9 @@ void RecordingsList::placeRows()
 
     for (auto& row: rows)
     {
-        row->setBounds({0.f, y, width - scrollbarRoom, RecordingRow::height});
-        y += RecordingRow::height;
+        auto height = row->getWantedHeight();
+        row->setBounds({0.f, y, width - scrollbarRoom, height});
+        y += height;
     }
 
     // Also keeps within what there still is to scroll.
@@ -333,6 +336,12 @@ void RecordingsList::showRowsInView(double seconds)
         if (row->isVisible())
             row->refresh(seconds);
     }
+
+    auto isAsPlaced = [](auto& row)
+    { return row->getHeight() == row->getWantedHeight(); };
+
+    if (!std::ranges::all_of(rows, isAsPlaced))
+        placeRows();
 }
 
 void RecordingsList::resized()

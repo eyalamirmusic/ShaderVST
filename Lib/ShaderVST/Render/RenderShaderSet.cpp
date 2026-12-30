@@ -6,5 +6,8 @@ using namespace ShaderVST::Detail;
 
 EACP_SHADER_SET()
 {
-    visit<BloomShrinkShader, BloomSpreadShader, CompositeShader>();
+    visit<BloomShrinkShader, BloomSpreadShader>();
+
+    for (auto transparent: {false, true})
+        visit<CompositeShader>(transparent);
 }

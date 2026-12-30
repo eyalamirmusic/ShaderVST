@@ -6,6 +6,7 @@ add_library(shadervst-visualizer STATIC
         ControlGrid.cpp
         ControlPanel.cpp
         ControlParam.cpp
+        ExportPage.cpp
         MovieControls.cpp
         MovieFile.cpp
         MovieFolder.cpp
@@ -14,6 +15,7 @@ add_library(shadervst-visualizer STATIC
         PerformancePicture.cpp
         PerformanceSession.cpp
         RecordedParams.cpp
+        RecordedScenes.cpp
         RecordingCard.cpp
         RecordingIndicator.cpp
         RecordingRow.cpp

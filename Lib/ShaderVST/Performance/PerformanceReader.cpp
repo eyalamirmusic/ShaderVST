@@ -298,6 +298,34 @@ const std::vector<RecordedControl>&
     return controls;
 }
 
+std::vector<std::string>
+    PerformanceReader::getTexts(std::string_view controlId) const
+{
+    auto control = std::ranges::find(startControls, controlId, &RecordedControl::id);
+
+    if (control == startControls.end())
+        return {};
+
+    auto index = static_cast<std::uint32_t>(control - startControls.begin());
+    auto found = std::vector<std::string> {control->text};
+
+    for (auto& change: changes)
+    {
+        if (change.control != index)
+            continue;
+
+        if (change.frame == 0)
+            found.clear();
+
+        auto& text = texts[change.text];
+
+        if (std::ranges::find(found, text) == found.end())
+            found.push_back(text);
+    }
+
+    return found;
+}
+
 // False if damaged.
 bool PerformanceReader::addPiece(const PieceHeader& header, std::uint64_t offset)
 {

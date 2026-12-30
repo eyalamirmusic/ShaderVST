@@ -6,6 +6,7 @@
 #include "../Common/TestFolder.h"
 
 #include <Visualizer/ControlPanel.h>
+#include <Visualizer/ExportPage.h>
 #include <Visualizer/RecordingCard.h>
 #include <Visualizer/RecordingIndicator.h>
 #include <Visualizer/RecordingsList.h>
@@ -72,6 +73,7 @@ struct RecordingEditor : OpenEditor
         , indicator(*find<RecordingIndicator>(getRoot()))
         , card(*find<RecordingCard>(getRoot()))
         , recordings(*find<RecordingsList>(getRoot()))
+        , exportPage(*find<ExportPage>(getRoot()))
     {
         drawFrame();
         drawFrame();
@@ -164,6 +166,46 @@ struct RecordingEditor : OpenEditor
         nano::check(!panel.isVisible());
     }
 
+    // Until its buttons take clicks.
+    void openExportPage(const MovieControls& controls)
+    {
+        click(controls.getExportButton());
+        nano::check(exportPage.isOpen());
+        letPass(0.5);
+    }
+
+    void choose(eacp::UI::ComboBox& box, const std::string& text)
+    {
+        auto index = 0;
+
+        while (index < box.getNumItems() && box.getItemText(index) != text)
+            ++index;
+
+        nano::check(index < box.getNumItems());
+        click(box);
+        drawFrame();
+        auto popup = box.getPopupBounds();
+        auto row = popup.h / static_cast<float>(box.getNumItems());
+        auto place = eacp::UI::Point {
+            popup.center().x, popup.y + (static_cast<float>(index) + 0.5f) * row};
+        click(place, place);
+        drawFrame();
+        nano::check(box.getText() == text);
+    }
+
+    void clickExport()
+    {
+        click(exportPage.getExportButton());
+        nano::check(!exportPage.isOpen());
+    }
+
+    // With what the page starts with.
+    void startExport(const MovieControls& controls)
+    {
+        openExportPage(controls);
+        clickExport();
+    }
+
     RecordingRow& getRow(std::size_t index)
     {
         auto& rows = recordings.getRows();
@@ -200,6 +242,7 @@ struct RecordingEditor : OpenEditor
     RecordingIndicator& indicator;
     RecordingCard& card;
     RecordingsList& recordings;
+    ExportPage& exportPage;
 };
 
 } // namespace ShaderVST

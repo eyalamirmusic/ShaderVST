@@ -253,6 +253,12 @@ bool MovieRender::isSupported()
     return eacp::GPU::Device::shared().isValid();
 }
 
+bool MovieRender::canBeTransparent()
+{
+    return isSupported()
+           && eacp::Video::canEncode(eacp::Video::VideoCodec::HevcWithAlpha);
+}
+
 MovieRender::MovieRender(const MovieOptions& options, OnFinished onFinished)
     : native(std::make_shared<Native>(options, std::move(onFinished)))
 {

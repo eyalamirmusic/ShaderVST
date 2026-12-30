@@ -62,6 +62,16 @@ bool RecordingRow::canDelete() const
     return !entry.isBeingRecorded;
 }
 
+bool RecordingRow::hasMovie() const
+{
+    return movieControls.getState() == MovieControls::State::Ready;
+}
+
+float RecordingRow::getWantedHeight() const
+{
+    return hasMovie() ? heightWithMovie : height;
+}
+
 void RecordingRow::show(const ListedPerformance& newEntry)
 {
     auto newDescription = describe(newEntry);
@@ -94,17 +104,14 @@ void RecordingRow::refresh(double seconds)
 
 std::string RecordingRow::getDetail() const
 {
-    using State = MovieControls::State;
-
     if (mode == Mode::ConfirmingDeletion)
-        return movieControls.getState() == State::Ready
-                   ? "Delete it and its movie for good?"
-                   : "Delete it for good?";
+        return hasMovie() ? "Delete it and its movie for good?"
+                          : "Delete it for good?";
 
-    if (movieControls.getState() == State::Making)
+    if (movieControls.getState() == MovieControls::State::Making)
         return movieControls.getStatus();
 
-    if (movieControls.getState() == State::Ready)
+    if (hasMovie())
         return getClockText(entry.info.getSeconds()) + "  "
                + movieControls.getStatus();
 
@@ -182,6 +189,12 @@ void RecordingRow::resized()
     auto area = getLocalBounds();
     area.h -= 1.f;
 
+    if (hasMovie())
+    {
+        auto movieArea = area.removeFromBottom(heightWithMovie - height);
+        movieControls.setBounds(movieArea.removeFromTop(buttonHeight));
+    }
+
     auto place = [&](Component& button, float width)
     {
         auto slot = area.removeFromRight(width);
@@ -198,7 +211,9 @@ void RecordingRow::resized()
         if (canRename())
             place(renameButton, renameWidth);
 
-        if (auto width = movieControls.getNarrowestWidth(); width > 0.f)
+        auto width = movieControls.getNarrowestWidth();
+
+        if (width > 0.f && !hasMovie())
             place(movieControls, width);
     }
     else

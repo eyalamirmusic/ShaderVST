@@ -55,6 +55,18 @@ std::string getClockText(double seconds)
     return buffer;
 }
 
+std::string getSizeText(int width, int height)
+{
+    return std::to_string(width) + "x" + std::to_string(height);
+}
+
+std::string getSettingsText(const MovieFormat& format)
+{
+    return getSizeText(format.width, format.height) + ", "
+           + std::to_string(format.framesPerSecond) + " fps"
+           + (format.transparentBackground ? ", transparent" : "");
+}
+
 std::vector<std::string> wrapText(const eacp::UI::Component& component,
                                   const std::string& text,
                                   float width)

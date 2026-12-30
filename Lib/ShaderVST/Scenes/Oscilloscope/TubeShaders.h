@@ -117,7 +117,8 @@ struct GlassShader final : ShaderProgram
     static constexpr auto division = 0.25f;
     static constexpr auto beamShare = 0.7f;
 
-    GlassShader()
+    explicit GlassShader(bool isClearToUse)
+        : isClear(isClearToUse)
     {
         phosphor.sampling = {TextureFilter::Linear, TextureAddressMode::Clamp};
         beam.sampling = phosphor.sampling;
@@ -144,8 +145,12 @@ struct GlassShader final : ShaderProgram
         auto afterglow = sample(phosphor, uv).xyz();
         auto now = sample(beam, uv).xyz();
 
-        auto picture = getTrace(afterglow, now) + getScale(place, afterglow.x())
-                       + getGlass(flat, place);
+        auto picture = getTrace(afterglow, now);
+
+        if (!isClear)
+            picture =
+                picture + getScale(place, afterglow.x()) + getGlass(flat, place);
+
         setFragment(float4(picture * inside * max(shade, 0.f), 1.f));
     }
 
@@ -229,6 +234,9 @@ struct GlassShader final : ShaderProgram
                + getPaletteColour(paletteColours, constant(0.7f))
                      * (haze + sheen * 0.012f * (0.3f + curvature * 2.f));
     }
+
+    // Only the trace, without the glass and the lines etched into it.
+    bool isClear;
 
     Uniform<Texture2D> phosphor;
     Uniform<Texture2D> beam;

@@ -50,6 +50,7 @@ public:
     ControlState look;
     ControlState analysis;
     const Palette* palette = &getPalettes()[0];
+    bool transparentBackground = false;
 
 private:
     void render(eacp::GPU::Frame& frame) override;

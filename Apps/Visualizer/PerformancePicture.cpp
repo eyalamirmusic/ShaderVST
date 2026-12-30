@@ -125,7 +125,8 @@ void PerformancePicture::render(eacp::GPU::Frame& frame)
 
     if (drawing == Drawing::Nothing || !renderer->isValid())
     {
-        frame.beginPass();
+        auto alpha = format.transparentBackground ? 0.f : 1.f;
+        frame.beginPass({.clearColor = {0.f, 0.f, 0.f, alpha}});
         return;
     }
 
@@ -139,15 +140,15 @@ void PerformancePicture::render(eacp::GPU::Frame& frame)
         isRead = false;
     }
 
-    renderer->render(frame,
-                     {.scene = params.getScene(),
-                      .controls = sceneValues,
-                      .look = lookValues,
-                      .analysis = analysisValues,
-                      .palette = params.getPalette(),
-                      .delta = advances
-                                   ? 1.f / static_cast<float>(format.framesPerSecond)
-                                   : 0.f});
+    renderer->render(
+        frame,
+        {.scene = params.getScene(),
+         .controls = sceneValues,
+         .look = lookValues,
+         .analysis = analysisValues,
+         .palette = params.getPalette(),
+         .delta = advances ? 1.f / static_cast<float>(format.framesPerSecond) : 0.f,
+         .transparentBackground = format.transparentBackground});
 }
 
 } // namespace ShaderVST

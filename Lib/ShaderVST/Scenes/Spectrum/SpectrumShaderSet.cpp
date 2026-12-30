@@ -8,5 +8,7 @@ using namespace ShaderVST;
 
 EACP_SHADER_SET()
 {
-    visit<Spectrum::SpectrumShader>(rendererAnalyzerOptions.numBands);
+    for (auto withoutBackdrop: {false, true})
+        visit<Spectrum::SpectrumShader>(rendererAnalyzerOptions.numBands,
+                                        withoutBackdrop);
 }

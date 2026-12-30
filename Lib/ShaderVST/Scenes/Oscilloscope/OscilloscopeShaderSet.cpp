@@ -15,5 +15,8 @@ EACP_SHADER_SET()
     visit<SummaryKernel>(numSamples);
     visit<TraceKernel>(numSamples);
     visit<TriggerKernel, StateKernel, ReferenceKernel>();
-    visit<BeamShader, PhosphorShader, GlassShader>();
+    visit<BeamShader, PhosphorShader>();
+
+    for (auto isClear: {false, true})
+        visit<GlassShader>(isClear);
 }

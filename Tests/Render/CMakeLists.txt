@@ -15,6 +15,9 @@ if (NOT TARGET shadervst-headless)
 endif ()
 
 nano_add_executable(ShaderVSTRenderTests
-        SOURCES RenderTests.cpp SceneMemoryTests.cpp
+        SOURCES RenderTests.cpp
+                SceneMemoryTests.cpp
+                SurfaceTransparencyTests.cpp
+                TransparencyTests.cpp
         TARGETS shadervst-headless)
 set_default_target_setting(ShaderVSTRenderTests)

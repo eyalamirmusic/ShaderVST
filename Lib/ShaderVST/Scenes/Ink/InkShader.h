@@ -10,7 +10,8 @@ using namespace eacp::GPU;
 
 struct InkShader final : ShaderProgram
 {
-    InkShader()
+    explicit InkShader(bool isClearToUse)
+        : isClear(isClearToUse)
     {
         dye.sampling = linearClamp;
         velocity.sampling = linearClamp;
@@ -45,10 +46,24 @@ struct InkShader final : ShaderProgram
         auto hue =
             getPaletteColour(paletteColours, place + (thickness - 0.5f) * 0.10f);
 
-        auto dark =
-            getOnDark(clip, hue, ink, thickness, towardsLight, shadow, shine);
-        auto paper = getOnPaper(uv, hue, ink, slope, towardsLight, shadow, shine);
-        setFragment(float4(select(onPaper > 0.5f, paper, dark), 1.f));
+        auto behind = isClear ? float3(thickness * 0.f, 0.f, 0.f)
+                              : getBackdrop(clip) * shadow * (1.f - thickness);
+        auto raised =
+            getRaised(behind, hue, ink, thickness, towardsLight, shadow, shine);
+        auto passed = getPassed(hue, ink, slope);
+        auto lit = getPaperLight(towardsLight, shadow);
+        auto gleam = shine * shadow * 0.10f;
+
+        if (isClear)
+        {
+            auto stain = getStain(passed, ink.x());
+            auto stained = float4(stain.xyz() * lit + gleam, stain.w());
+            setFragment(select(onPaper > 0.5f, stained, float4(raised, thickness)));
+            return;
+        }
+
+        auto paper = getSheet(uv) * passed * lit + gleam;
+        setFragment(float4(select(onPaper > 0.5f, paper, raised), 1.f));
     }
 
     static Float getThickness(const Float& density)
@@ -90,57 +105,77 @@ struct InkShader final : ShaderProgram
         return exp(blocked * relief * -0.85f);
     }
 
-    Float3 getOnDark(const Float2& clip,
-                     const Float3& hue,
-                     const Float3& ink,
-                     const Float& thickness,
-                     const Float& towardsLight,
-                     const Float& shadow,
-                     const Float& shine)
+    Float3 getBackdrop(const Float2& clip)
     {
         auto fromCentre = dot(clip, clip);
-        auto backdrop = getPaletteColour(paletteColours, clip.y() * 0.2f + 0.35f)
-                        * (0.012f * exp(fromCentre * -0.7f) + 0.003f) * shadow;
+        return getPaletteColour(paletteColours, clip.y() * 0.2f + 0.35f)
+               * (0.012f * exp(fromCentre * -0.7f) + 0.003f);
+    }
 
+    // The ink as a lit surface, multiplied by its thickness, and its glow.
+    static Float3 getRaised(const Float3& behind,
+                            const Float3& hue,
+                            const Float3& ink,
+                            const Float& thickness,
+                            const Float& towardsLight,
+                            const Float& shadow,
+                            const Float& shine)
+    {
         auto lit = shadow * towardsLight * (towardsLight * 1.3f + 0.4f) + 0.07f;
         auto body = hue * thickness * lit;
         auto glow = hue * min(ink.z(), 1.5f) * 0.75f;
         auto gloss = (hue * 0.5f + 0.5f) * shine * shadow * 0.55f;
-        return backdrop * (1.f - thickness) + body + glow + gloss;
+        return behind + body + glow + gloss;
     }
 
-    Float3 getOnPaper(const Float2& uv,
-                      const Float3& hue,
-                      const Float3& ink,
-                      const Float2& slope,
-                      const Float& towardsLight,
-                      const Float& shadow,
-                      const Float& shine)
+    Float3 getSheet(const Float2& uv)
     {
         auto place = uv * extent;
         auto fibre = getNoise(float2(place.x() * 90.f, place.y() * 420.f))
                      + getNoise(float2(place.x() * 380.f, place.y() * 110.f));
         auto cloud = getFractalNoise(place * 5.f, 3);
-        auto sheet = getTint(0.60f + (fibre - 1.f) * 0.030f + (cloud - 0.5f) * 0.05f,
-                             1.f,
-                             0.965f,
-                             0.89f);
+        return getTint(0.60f + (fibre - 1.f) * 0.030f + (cloud - 0.5f) * 0.05f,
+                       1.f,
+                       0.965f,
+                       0.89f);
+    }
 
+    static Float getPaperLight(const Float& towardsLight, const Float& shadow)
+    {
+        auto shading = mix(1.f, towardsLight * 1.667f, 0.55f);
+        return shading * (shadow * 0.55f + 0.45f);
+    }
+
+    // How much of the paper's light gets through the ink.
+    Float3 getPassed(const Float3& hue, const Float3& ink, const Float2& slope)
+    {
         auto brightest = max(max(hue.x(), hue.y()), max(hue.z(), 1.0e-3f));
         auto absorbed = (1.f - hue / brightest) * 2.8f + 0.20f
                         + (1.f - getSaturation(hue, brightest)) * 0.9f;
         auto rim = min(length(slope) * 0.010f, 0.7f) * relief;
         auto density = ink.x() * (1.f + rim);
+        return exp(absorbed * density * -1.f);
+    }
 
-        auto shading = mix(1.f, towardsLight * 1.667f, 0.55f);
-        auto lit = shading * (shadow * 0.55f + 0.45f);
-        return sheet * exp(absorbed * density * -1.f) * lit + shine * shadow * 0.10f;
+    // The colour and alpha which, over white, look like white paper seen through the
+    // ink. The alpha is mixed after the picture is encoded, so that is where the white
+    // is taken out.
+    static Float4 getStain(const Float3& passed, const Float& density)
+    {
+        auto seen = pow(passed, 1.f / 2.2f);
+        auto white = min(seen.x(), min(seen.y(), seen.z()));
+        auto present = smoothstep(0.01f, 0.12f, density);
+        auto colour = pow(max(seen - white, 0.f) * present, 2.2f);
+        return float4(colour, (1.f - white) * present);
     }
 
     static Float getSaturation(const Float3& colour, const Float& brightest)
     {
         return 1.f - min(colour.x(), min(colour.y(), colour.z())) / brightest;
     }
+
+    // Only the ink, with its coverage as alpha.
+    bool isClear;
 
     Uniform<Texture2D> dye;
     Uniform<Texture2D> velocity;

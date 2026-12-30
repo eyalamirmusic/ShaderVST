@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Transparency.h"
+
 #include <ShaderVST/Controls/ControlValues.h>
 
 #include <MakeASound/GPU/MakeASoundGPU.h>
@@ -16,12 +18,14 @@ public:
     ~PostProcess();
 
     // The look is of Look::getControls(). The brightness scales the result, 1 being
-    // all of it. The time, in seconds, moves the grain.
+    // all of it. The time, in seconds, moves the grain. Without transparency the
+    // result is opaque, and else its colour is premultiplied by its alpha.
     void render(eacp::GPU::Frame& frame,
                 const eacp::GPU::Texture& scene,
                 const ControlValues& look,
                 float brightness,
-                double time);
+                double time,
+                Transparency transparency = Transparency::None);
 
 private:
     struct Shaders;

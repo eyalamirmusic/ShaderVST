@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MovieFormat.h"
 #include "RecordedParams.h"
 
 #include <ShaderVST/Performance/PerformanceReader.h>
@@ -13,23 +14,10 @@
 namespace ShaderVST
 {
 
-struct MovieFormat
-{
-    double getSeconds(std::int64_t frame) const
-    {
-        return static_cast<double>(frame) / framesPerSecond;
-    }
-
-    // In pixels.
-    int width = 1920;
-    int height = 1080;
-
-    int framesPerSecond = 60;
-};
-
 // A performance's picture, a frame at a time and without a window. It depends on nothing
-// but the file and the format, so it is the same every time. Has a renderer and
-// parameters of its own. Message thread only.
+// but the file and the format, so it is the same every time. With a transparent
+// background the view draws premultiplied colours, and drawNextFrame() returns straight
+// ones. Has a renderer and parameters of its own. Message thread only.
 class PerformancePicture final : public eacp::GPU::GPUView
 {
 public:

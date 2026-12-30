@@ -14,8 +14,9 @@ inline constexpr auto segmentPoints = 7.f;
 
 struct SpectrumShader final : BandShader<ShaderProgram>
 {
-    explicit SpectrumShader(int numBandsToUse)
+    SpectrumShader(int numBandsToUse, bool withoutBackdropToUse)
         : numBands(numBandsToUse)
+        , withoutBackdrop(withoutBackdropToUse)
     {
         compile();
     }
@@ -38,10 +39,18 @@ struct SpectrumShader final : BandShader<ShaderProgram>
         auto visible = select(isReflected, exp(depth * -3.4f) * reflected, 1.f);
         auto softness = pixelScale * (0.7f + depth * 7.f);
 
-        auto picture = getBars(across, above, softness) + getAura(across, above);
+        auto bars = getBars(across, above, softness);
+        auto picture = bars.xyz() + getAura(across, above);
+
+        if (withoutBackdrop)
+        {
+            auto lit = picture * visible + getHorizon(screen, fromHorizon);
+            setFragment(float4(lit, bars.w() * visible));
+            return;
+        }
+
         auto backdrop = getBackdrop(screen, fromHorizon);
         auto lit = picture * visible + backdrop + getHorizon(screen, fromHorizon);
-
         setFragment(float4(lit, 1.f));
     }
 
@@ -57,7 +66,8 @@ struct SpectrumShader final : BandShader<ShaderProgram>
         return pow(tilted, 1.7f) * tallestBar * stretch;
     }
 
-    Float3 getBars(const Float& across, const Float& above, const Float& softness)
+    // The light, and how much of what is behind the bars they hide.
+    Float4 getBars(const Float& across, const Float& above, const Float& softness)
     {
         auto bar = clamp(floor(across * numBars), 0.f, numBars - 1.f);
         auto centre = (bar + 0.5f) / numBars;
@@ -100,7 +110,7 @@ struct SpectrumShader final : BandShader<ShaderProgram>
                                softness);
         auto held = cap * smoothstep(0.08f, 0.25f, peak) * capped;
 
-        return bars * body + (colour * 0.9f + 0.45f) * held;
+        return float4(bars * body + (colour * 0.9f + 0.45f) * held, max(body, held));
     }
 
     Float getBody(const Float& shape,
@@ -167,6 +177,7 @@ struct SpectrumShader final : BandShader<ShaderProgram>
     }
 
     int numBands;
+    bool withoutBackdrop;
 
     Uniform<InputBuffer> levels;
     Uniform<InputBuffer> peaks;

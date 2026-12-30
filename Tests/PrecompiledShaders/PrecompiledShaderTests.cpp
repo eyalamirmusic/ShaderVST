@@ -54,13 +54,18 @@ const SceneInfo emptyPicture = {.id = "empty",
                                 .name = "Empty",
                                 .category = "Test",
                                 .controls = {},
-                                .create = makeScene<EmptyScene>};
+                                .create = makeScene<EmptyScene>,
+                                .transparency = Transparency::Light};
 
 // Also at the ends of the controls, which can choose other shaders.
 void drawEverything(const SceneInfo& scene)
 {
     auto renderer = HeadlessRenderer {scene, pictureWidth, pictureHeight};
     renderer.playMusic(0.2);
+
+    renderer.transparentBackground = true;
+    renderer.playMusic(0.1);
+    renderer.transparentBackground = false;
 
     for (auto isHighest: {false, true})
     {

@@ -79,6 +79,14 @@ struct Landscape : ShaderProgram
         return 1.f - exp(max(depth, 0.f) * thickness * -1.f);
     }
 
+    // Without a sky, the fog leads to nothing instead of to the haze. Thin fog is left
+    // out, or what is behind the picture would show through the nearest mountains.
+    static Float4 getFadedOut(const Float3& lit, const Float& fog)
+    {
+        auto visible = 1.f - smoothstep(0.3f, 1.f, fog);
+        return float4(lit * visible, visible);
+    }
+
     Uniform<InputBuffer> paletteColours;
     Uniform<InputBuffer> mood;
     Uniform<InputBuffer> onsets;
@@ -192,7 +200,11 @@ struct SkyShader final : Landscape
 
 struct GroundShader final : Landscape
 {
-    GroundShader() { compile(); }
+    explicit GroundShader(bool withoutSkyToUse)
+        : withoutSky(withoutSkyToUse)
+    {
+        compile();
+    }
 
     void define() override
     {
@@ -265,10 +277,17 @@ struct GroundShader final : Landscape
         auto ending =
             smoothstep(0.6f, 0.93f, distance * (1.f / static_cast<float>(numRows)));
         auto fog = max(getFog(depth), ending);
+        auto sides = smoothstep(1.02f, widestSide, abs(side)) * 0.8f;
+
+        if (withoutSky)
+        {
+            setFragment(getFadedOut(lit * (1.f - sides), fog));
+            return;
+        }
+
         auto low = max(world.y(), 0.f);
         auto direction =
             normalize(float3(view.x() * -1.f, low * 0.02f, view.z() * -1.f));
-        auto sides = smoothstep(1.02f, widestSide, abs(side)) * 0.8f;
 
         setFragment(float4(mix(lit * (1.f - sides), getHaze(direction), fog), 1.f));
     }
@@ -411,6 +430,8 @@ struct GroundShader final : Landscape
                + hot * (0.10f + loudness * loudness * 1.6f);
     }
 
+    bool withoutSky;
+
     Uniform<InputBuffer> ground;
     Uniform<InputBuffer> slopes;
     Uniform<Float4x4> viewProjection;
@@ -444,7 +465,8 @@ struct GroundShader final : Landscape
 
 struct WaterShader final : Landscape
 {
-    WaterShader()
+    explicit WaterShader(bool withoutSkyToUse)
+        : withoutSky(withoutSkyToUse)
     {
         mirrored.sampling = {TextureFilter::Linear, TextureAddressMode::Clamp};
         compile();
@@ -484,6 +506,15 @@ struct WaterShader final : Landscape
         auto swept = sweep * (0.035f + facet * 0.35f);
 
         auto lit = seen * mirror + colour * (0.0025f + sparkle + swept);
+
+        if (withoutSky)
+        {
+            // All of it, or the sky it mirrors would stand as a band at the horizon.
+            auto ending = smoothstep(farthestWater * 0.3f, farthestWater, depth);
+            setFragment(getFadedOut(lit, max(getFog(depth), ending)));
+            return;
+        }
+
         auto fog = getFog(depth) * 0.75f + smoothstep(20.f, 70.f, depth) * 0.25f;
         auto away =
             normalize(float3(view.x() * -1.f, constant(0.f), view.z() * -1.f));
@@ -522,6 +553,11 @@ struct WaterShader final : Landscape
         auto bass = mood[Energy::low];
         return slopes * (0.25f + bass * 0.5f) / (1.f + max(depth, 0.f) * 0.10f);
     }
+
+    // Where it has faded out if there is no sky: about where the ground has.
+    static constexpr auto farthestWater = 60.f;
+
+    bool withoutSky;
 
     Uniform<Texture2D> mirrored;
     Uniform<Float4x4> viewProjection;

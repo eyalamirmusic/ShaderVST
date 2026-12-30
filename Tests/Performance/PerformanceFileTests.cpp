@@ -154,6 +154,30 @@ auto tReading = test("PerformanceReader/readsAnyPartInAnyOrder") = []
         check(isSilent(readAudio(reader, frame, 100)));
 };
 
+auto tTexts = test("PerformanceReader/findsEveryTextOfAControl") = []
+{
+    using Texts = std::vector<std::string>;
+
+    auto folder = TestFolder {};
+    auto path = writeSample(folder, true);
+    check(PerformanceReader {path}.getTexts("scene") == Texts {"spectrum", "hifi"});
+    check(PerformanceReader {path}.getTexts("nothing").empty());
+
+    // Not one that only the pre-roll has.
+    {
+        auto writer = PerformanceWriter {path, getStart()};
+        writer.addPreRoll(getPointers(makeNoise(1, numPreRoll, 2)).data(),
+                          numPreRoll);
+        writer.addChange({0, 0, 2.f, "ink"});
+        writer.addChange({500, 0, 3.f, "radial"});
+        writer.addChange({900, 0, 2.f, "ink"});
+        writer.addAudio(getPointers(makeNoise(1, numFrames)).data(), numFrames);
+        writer.finish();
+    }
+
+    check(PerformanceReader {path}.getTexts("scene") == Texts {"ink", "radial"});
+};
+
 auto tSilence = test("PerformanceWriter/takesNoRoomForSilence") = []
 {
     auto folder = TestFolder {};

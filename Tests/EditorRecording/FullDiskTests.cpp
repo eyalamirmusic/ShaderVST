@@ -80,7 +80,7 @@ auto tMovie = test("Movies/reportAFullDisk") = []
 
     {
         auto limit = FileSizeLimit {100000};
-        editor.click(editor.card.getMovieControls().getMakeButton());
+        editor.startExport(editor.card.getMovieControls());
         check(plugin.movies.isMaking());
 
         for (auto attempt = 0; attempt < 6 && plugin.movies.isMaking(); ++attempt)
@@ -98,7 +98,7 @@ auto tMovie = test("Movies/reportAFullDisk") = []
     editor.letPass(7.0);
 
     check(editor.card.isVisible());
-    check(editor.card.getMovieControls().getMakeButton().isVisible());
+    check(editor.card.getMovieControls().getExportButton().isVisible());
 };
 
 auto tWithoutEditor = test("EditorRecording/reportsAFullDiskOnceAnEditorOpens") = []
