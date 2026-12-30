@@ -58,8 +58,7 @@ auto tWithEditor = test("EditorRecording/reportsAFullDisk") = []
     checkIsKept(folder);
 
     // Then where to find what was kept.
-    for (auto frame = 0; frame < 7 * framesPerSecond; ++frame)
-        editor.drawFrame();
+    editor.letPass(7.0);
 
     check(!editor.indicator.isVisible());
     check(editor.card.isVisible());
@@ -96,8 +95,7 @@ auto tMovie = test("Movies/reportAFullDisk") = []
     check(editor.indicator.getText().starts_with("The movie could not be"));
     check(eacp::Files::listFiles(folder / "Movies").size() == 0);
 
-    for (auto frame = 0; frame < 7 * framesPerSecond; ++frame)
-        editor.drawFrame();
+    editor.letPass(7.0);
 
     check(editor.card.isVisible());
     check(editor.card.getMovieControls().getMakeButton().isVisible());

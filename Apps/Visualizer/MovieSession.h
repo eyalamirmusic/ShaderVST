@@ -71,6 +71,9 @@ public:
     // Only while no movie is made, and no editor is open.
     void setFolder(const eacp::FilePath& newFolder);
 
+    // Of the movies that are started from now on.
+    void setFormat(const MovieFormat& newFormat) { format = newFormat; }
+
 private:
     struct Job
     {
@@ -86,6 +89,7 @@ private:
 
     PerformanceSession& recordings;
     eacp::FilePath folder = getMovieFolder();
+    MovieFormat format;
     MoviesByPath movies;
     int revision = 0;
     std::unique_ptr<Job> job;

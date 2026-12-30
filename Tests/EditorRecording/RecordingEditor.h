@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Common/MovieSize.h"
 #include "../Common/OpenEditor.h"
 #include "../Common/TestClock.h"
 #include "../Common/TestFolder.h"
@@ -39,6 +40,7 @@ struct RecordingPlugin : VisualizerPlugin
         audioTap.clock = TestClock::now;
         recording.setFolder(folder.folder.path());
         movies.setFolder(folder / "Movies");
+        movies.setFormat(getMovieFormat());
         prepare(*this);
     }
 
@@ -96,7 +98,7 @@ struct RecordingEditor : OpenEditor
     }
 
     // Exactly this much music, for the editor and the recording. Where frames take long,
-    // it takes longer in real time.
+    // only some are drawn, but always the last.
     void play(double seconds, Music* music)
     {
         constexpr auto frameTime = 1000.0 / framesPerSecond;
@@ -107,25 +109,38 @@ struct RecordingEditor : OpenEditor
         {
             music->play(plugin);
             TestClock::advance(1.0 / framesPerSecond);
-            drawFrame();
+            host.advanceAnimations(1.0 / framesPerSecond);
+
+            if (stopwatch.elapsedMilliseconds() <= frame * frameTime
+                || frame == numFrames)
+                draw();
+
             waitFor(
                 std::max(frame * frameTime - stopwatch.elapsedMilliseconds(), 1.0)
                 / 1000.0);
         }
     }
 
+    // Where frames take long, the editor gets the time that has really passed: it reads
+    // the folder again only every other second. The event loop gets as much time as the
+    // drawing, or a movie would hardly go on.
     bool drawUntil(const std::function<bool()>& isDone)
     {
         constexpr auto longestWait = 10000.0;
+        constexpr auto shortestStep = 1.0 / framesPerSecond;
         auto clock = eacp::Time::Stopwatch {};
+        auto lastFrame = 0.0;
 
         while (!isDone())
         {
-            if (clock.elapsedMilliseconds() > longestWait)
+            auto now = clock.elapsedMilliseconds();
+
+            if (now > longestWait)
                 return false;
 
-            drawFrame();
-            waitFor(0.002);
+            drawFrame(std::max((now - lastFrame) / 1000.0, shortestStep));
+            lastFrame = now;
+            waitFor(std::max(clock.elapsedMilliseconds() - now, 2.0) / 1000.0);
         }
 
         drawFrame();

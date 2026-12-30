@@ -1,3 +1,4 @@
+#include "../Common/MovieFrames.h"
 #include "TestPerformance.h"
 
 #include <eacp/Core/Threads/EventLoop.h>
@@ -83,6 +84,21 @@ bool runUntil(const std::function<bool()>& condition)
     return eacp::Threads::runEventLoopUntil(condition, MS {60000}, MS {1});
 }
 
+// In milliseconds, without the encoder.
+double measureFrameTime(const MovieOptions& options)
+{
+    auto times = eacp::Time::Samples {};
+    auto clock = eacp::Time::Stopwatch {};
+    auto addFrame = [&]
+    {
+        times.add(clock.elapsedMilliseconds());
+        clock.restart();
+    };
+
+    drawPictures(options.performance, options.format, addFrame);
+    return times.median();
+}
+
 // How long the event loop takes to get to a call that another thread makes, one call
 // after the other. Not with a timer, which is no finer than 15.6 ms on Windows.
 struct LoopWaits
@@ -153,17 +169,19 @@ auto tFrames = test("MovieRender/hasEveryFrameInOrder") = []
         return;
 
     auto studio = Studio {{.numFrames = 48001}};
-    studio.options.format = {};
+    auto format = getMovieFormat();
+    studio.options.format = format;
     check(renderMovie(studio.options) == "");
     check(studio.folder.count() == 2);
     checkIsRegular(studio.options.movie, 61, 60);
 
-    auto expected = drawPictures(studio.options.performance, {});
+    auto expected = drawPictures(studio.options.performance, format);
     expected.erase(expected.begin(), expected.end() - 61);
 
     auto decoder = eacp::Video::makeDecoder();
     check(decoder->open(studio.options.movie));
-    check(decoder->info().width == 1920 && decoder->info().height == 1080);
+    check(decoder->info().width == format.width
+          && decoder->info().height == format.height);
 
     auto count = std::size_t {0};
     auto numMisplaced = 0;
@@ -187,6 +205,22 @@ auto tFrames = test("MovieRender/hasEveryFrameInOrder") = []
     check(numMisplaced == 0);
 };
 
+// Few frames of a quick scene, for a software renderer to draw them too.
+auto tFullSize = test("MovieRender/isFullSizeUnlessAskedOtherwise") = []
+{
+    if (!canDraw() || !MovieRender::isSupported())
+        return;
+
+    auto studio =
+        Studio {{.scene = "spectrum", .numFrames = 4800, .numPreRollFrames = 0}};
+    studio.options.format = {};
+    check(renderMovie(studio.options) == "");
+
+    auto movie = decode(studio.options.movie);
+    check(movie.count == 6);
+    check(movie.width == 1920 && movie.height == 1080);
+};
+
 auto tRates = test("MovieRender/isRegularAtOtherRates") = []
 {
     if (!canDraw() || !MovieRender::isSupported())
@@ -194,7 +228,8 @@ auto tRates = test("MovieRender/isRegularAtOtherRates") = []
 
     for (auto framesPerSecond: {24, 25, 30, 50, 120})
     {
-        auto studio = Studio {{.format = {44100.0, 2}, .numFrames = 44100}};
+        auto studio = Studio {
+            {.scene = "spectrum", .format = {44100.0, 2}, .numFrames = 44100}};
         studio.options.format.framesPerSecond = framesPerSecond;
         check(renderMovie(studio.options) == "");
         checkIsRegular(studio.options.movie, framesPerSecond, framesPerSecond);
@@ -307,7 +342,8 @@ auto tSlice = test("MovieRender/leavesTheEventLoopItsTime") = []
     if (!canDraw() || !MovieRender::isSupported())
         return;
 
-    auto studio = Studio {{.numFrames = 5 * 48000}};
+    auto studio = Studio {{.scene = "spectrum", .numFrames = 5 * 48000}};
+    auto frameTime = measureFrameTime(studio.options);
     auto waits = LoopWaits {};
 
     // On a busy machine the thread that calls may miss most of a render, or all of it.
@@ -332,10 +368,13 @@ auto tSlice = test("MovieRender/leavesTheEventLoopItsTime") = []
     auto& held = waits.state->held;
     std::cout << "  " << held.size() << " waits: median " << held.median()
               << " ms, 90% below " << held.percentile(0.9) << " ms, longest "
-              << held.percentile(1.0) << " ms" << std::endl;
+              << held.percentile(1.0) << " ms, a frame " << frameTime << " ms"
+              << std::endl;
     check(held.size() > enoughWaits);
 
     // Not the longest ones: on a busy machine a frame may wait for the GPU's or the
-    // encoder's threads. Slices that are too long are so every time.
-    check(held.median() < 2.0 * static_cast<double>(studio.options.slice.count));
+    // encoder's threads. Slices that are too long are so every time. A software
+    // renderer takes longer than a slice for one frame.
+    auto slice = static_cast<double>(studio.options.slice.count);
+    check(held.median() < 2.0 * std::max(slice, frameTime));
 };

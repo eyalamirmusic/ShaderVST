@@ -39,8 +39,9 @@ jobs:
             os: windows-latest
             cache_key: windows-msvc
             configure_args: -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-            # The runner has no GPU. WARP takes minutes for each modelled scene, and
-            # keeps every core busy, so more suites at once only take longer each.
+            # The runner has no GPU. WARP takes minutes for each modelled scene, and for
+            # a movie at full size, so most movies are small. It keeps every core busy,
+            # so more suites at once only take longer each.
             skip_modelled_scenes: '1'
             test_jobs: 2
 

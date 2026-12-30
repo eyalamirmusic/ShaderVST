@@ -28,7 +28,8 @@ struct Studio
 {
     explicit Studio(int seconds = 1)
     {
-        TestPerformance {.numFrames = seconds * secondFrames}.write(take);
+        TestPerformance {.scene = "spectrum", .numFrames = seconds * secondFrames}
+            .write(take);
     }
 
     FilePath getMovies() const { return folder / "Movies"; }
@@ -98,8 +99,9 @@ FilePath getOnlyMovie(const Studio& studio)
 void checkIsMovie(const FilePath& path, int numFrames)
 {
     auto movie = decode(path);
+    auto format = getMovieFormat();
     check(movie.count == numFrames);
-    check(movie.width == 1920 && movie.height == 1080);
+    check(movie.width == format.width && movie.height == format.height);
 }
 
 bool isReadableName(const std::string& name)
@@ -430,7 +432,7 @@ auto tDeleted = test("Movies/areNotMadeOfWhatIsDeleted") = []
     }
 };
 
-auto tRenamed = test("Movies/followWhatIsRenamed") = []
+auto tRenamed = test("MovieFiles/followWhatIsRenamed") = []
 {
     if (!isMovieTest())
         return;
@@ -475,7 +477,7 @@ auto tRenamed = test("Movies/followWhatIsRenamed") = []
     }
 };
 
-auto tRestart = test("Movies/areThereAgainAfterARestart") = []
+auto tRestart = test("MovieFiles/areThereAgainAfterARestart") = []
 {
     if (!isMovieTest())
         return;
@@ -503,7 +505,7 @@ auto tRestart = test("Movies/areThereAgainAfterARestart") = []
     check(dialog.suggestedName == "Renamed.mp4");
 };
 
-auto tStale = test("Movies/areNotOfferedWhenStaleOrPartial") = []
+auto tStale = test("MovieFiles/areNotOfferedWhenStaleOrPartial") = []
 {
     if (!isMovieTest())
         return;
@@ -536,7 +538,7 @@ auto tStale = test("Movies/areNotOfferedWhenStaleOrPartial") = []
     // Another recording of the same name.
     Files::writeFile(movie, content);
     check(getState() == State::Ready);
-    TestPerformance {.scene = "spectrum"}.write(studio.take);
+    TestPerformance {.scene = "radial"}.write(studio.take);
     check(getState() == State::CanMake);
 
     // The open editor notices as well. Its movie does not replace the other's.
@@ -549,7 +551,7 @@ auto tStale = test("Movies/areNotOfferedWhenStaleOrPartial") = []
     check(isReadableName(plugin.movies.getMovie(studio.take).fileName()));
 };
 
-auto tAbandoned = test("Movies/clearAwayWhatACrashLeft") = []
+auto tAbandoned = test("MovieFiles/clearAwayWhatACrashLeft") = []
 {
     if (!isMovieTest())
         return;
@@ -574,7 +576,7 @@ auto tAbandoned = test("Movies/clearAwayWhatACrashLeft") = []
     check(Files::exists(foreign));
 };
 
-auto tSaves = test("Movies/areSavedAsAnIdenticalFile") = []
+auto tSaves = test("MovieFiles/areSavedAsAnIdenticalFile") = []
 {
     if (!isMovieTest())
         return;
@@ -643,15 +645,13 @@ auto tSaves = test("Movies/areSavedAsAnIdenticalFile") = []
     check(shown == existing);
     check(dialog.numOpened == 3);
 
-    for (auto frame = 0; frame < 9 * framesPerSecond; ++frame)
-        editor.drawFrame();
-
+    editor.letPass(9.0);
     check(row.getDetail() == "0:01  Movie ready");
     editor.click(controls.getSaveButton());
     check(dialog.numOpened == 4);
 };
 
-auto tSavesAlone = test("Movies/areSavedWhenTheEditorOrPluginGoes") = []
+auto tSavesAlone = test("MovieFiles/areSavedWhenTheEditorOrPluginGoes") = []
 {
     if (!isMovieTest())
         return;
@@ -694,7 +694,7 @@ auto tSavesAlone = test("Movies/areSavedWhenTheEditorOrPluginGoes") = []
         }
 };
 
-auto tDrags = test("Movies/areDraggedOnceTheMouseHasMoved") = []
+auto tDrags = test("MovieFiles/areDraggedOnceTheMouseHasMoved") = []
 {
     if (!isMovieTest())
         return;
@@ -741,7 +741,7 @@ auto tDrags = test("Movies/areDraggedOnceTheMouseHasMoved") = []
     check(controls.getState() == State::CanMake);
 };
 
-auto tClosesInDrag = test("Movies/canBeDraggedWhileTheEditorCloses") = []
+auto tClosesInDrag = test("MovieFiles/canBeDraggedWhileTheEditorCloses") = []
 {
     if (!isMovieTest())
         return;
@@ -807,9 +807,7 @@ auto tError = test("Movies/sayWhyTheyCouldNotBeMade") = []
         check(other.indicator.isVisible());
         check(other.indicator.getText().ends_with("is damaged."));
 
-        for (auto frame = 0; frame < 7 * framesPerSecond; ++frame)
-            editor.drawFrame();
-
+        editor.letPass(7.0);
         check(editor.recordings.getMessage().empty());
 
         // A file where the folder should be.

@@ -103,21 +103,30 @@ void checkIsRepeatable(const TestPerformance& performance,
     check(!isSame(first[first.size() - 2], first.back()));
 }
 
-// From when on the change shows.
-std::optional<std::int64_t> findChange(const TestChange& change)
-{
-    auto folder = TestFolder {};
-    auto performance = TestPerformance {};
-    performance.write(folder / "Steady.shadervst");
-    performance.changes = {change};
-    performance.write(folder / "Changed.shadervst");
-
-    return findDifference(folder / "Steady.shadervst",
-                          drawPictures(folder / "Steady.shadervst"),
-                          drawPictures(folder / "Changed.shadervst"));
-}
-
 constexpr auto audioPerFrame = 800;
+
+struct ChangeFinder
+{
+    // From when on the change shows.
+    std::optional<std::int64_t> find(const TestChange& change)
+    {
+        auto changed = draw({change});
+        return findDifference(path, steady, changed);
+    }
+
+    Pictures draw(const std::vector<TestChange>& changes)
+    {
+        performance.changes = changes;
+        performance.write(path);
+        return drawPictures(path);
+    }
+
+    TestFolder folder;
+    eacp::FilePath path = folder / "Take.shadervst";
+    TestPerformance performance {.scene = "spectrum",
+                                 .numFrames = 40 * audioPerFrame};
+    Pictures steady = draw({});
+};
 } // namespace
 
 auto tTunnel = test("PerformancePicture/isTheSameEveryTime") = []
@@ -145,13 +154,14 @@ auto tChange = test("PerformancePicture/showsAChangeInItsFrame") = []
 
     auto exposure = TestChange {
         .frame = 30 * audioPerFrame, .id = "look.exposure", .value = 2.f};
-    check(findChange(exposure) == 30);
+    auto finder = ChangeFinder {};
+    check(finder.find(exposure) == 30);
 
     exposure.frame = 30 * audioPerFrame - 1;
-    check(findChange(exposure) == 29);
+    check(finder.find(exposure) == 29);
 
-    check(findChange({20 * audioPerFrame, "scene", "spectrum"}) == 20);
-    check(findChange({20 * audioPerFrame, "palette", "sunset"}) == 20);
+    check(finder.find({20 * audioPerFrame, "scene", "radial"}) == 20);
+    check(finder.find({20 * audioPerFrame, "palette", "sunset"}) == 20);
 };
 
 auto tLength = test("PerformancePicture/coversEverySound") = []

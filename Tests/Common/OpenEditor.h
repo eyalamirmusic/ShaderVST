@@ -84,7 +84,18 @@ struct OpenEditor
     void drawFrame(double seconds = 1.0 / framesPerSecond)
     {
         host.advanceAnimations(seconds);
-        image = host.renderToImage(1.f);
+        draw();
+    }
+
+    void draw() { image = host.renderToImage(1.f); }
+
+    // Draws only the last frame.
+    void letPass(double seconds)
+    {
+        for (auto frame = 1; frame < std::lround(seconds * framesPerSecond); ++frame)
+            host.advanceAnimations(1.0 / framesPerSecond);
+
+        drawFrame();
     }
 
     eacp::UI::Component& getRoot() { return *host.getRootComponent(); }

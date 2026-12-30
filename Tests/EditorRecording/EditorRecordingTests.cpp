@@ -293,8 +293,7 @@ auto tFailedStart = test("EditorRecording/showsWhyItCouldNotStart") = []
     check(editor.isInside(editor.indicator));
     check(!editor.card.isVisible());
 
-    for (auto frame = 0; frame < 7 * framesPerSecond; ++frame)
-        editor.drawFrame();
+    editor.letPass(7.0);
 
     // The last recording is still there.
     check(!editor.indicator.isVisible());

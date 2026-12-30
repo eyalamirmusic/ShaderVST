@@ -42,7 +42,8 @@ void MovieSession::start(const eacp::FilePath& recording)
     job =
         std::make_unique<Job>(recording, *id, eacp::TemporaryFile {folder, ".mp4"});
     job->render = std::make_unique<MovieRender>(
-        MovieOptions {.performance = recording, .movie = job->file.path()},
+        MovieOptions {
+            .performance = recording, .movie = job->file.path(), .format = format},
         [this](const std::string& error) { finish(error); });
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Common/CanDraw.h"
+#include "../Common/MovieSize.h"
 #include "../Common/TestFolder.h"
 
 #include <ShaderVST/Performance/PerformanceWriter.h>
@@ -108,8 +109,6 @@ struct TestPerformance
     std::vector<TestChange> changes {};
     std::function<float(double)> sound = playMusic;
 };
-
-inline constexpr auto smallMovie = MovieFormat {.width = 480, .height = 270};
 
 using Pictures = std::vector<eacp::Graphics::Image>;
 
