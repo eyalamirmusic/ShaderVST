@@ -102,7 +102,7 @@ public:
     {
         // Scenes load on this thread's timers.
         return eacp::Threads::runEventLoopUntil(
-            [this] { return renderer->isSceneReady(); }, eacp::Time::MS {60000});
+            [this] { return renderer->isSceneReady(); }, longestSceneLoad);
     }
 
     eacp::Graphics::Image playMusic(double seconds)

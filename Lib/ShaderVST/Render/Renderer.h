@@ -6,11 +6,17 @@
 #include "PostProcess.h"
 #include "Scene.h"
 
+#include <eacp/Core/Utils/Time.h>
+
 #include <map>
 #include <optional>
 
 namespace ShaderVST
 {
+
+// A scene that takes longer to load has failed. A slow machine that compiles its
+// shaders can need more than a minute.
+inline constexpr auto longestSceneLoad = eacp::Time::MS {240000};
 
 // What to draw this frame. Only viewed, so plain spans of a plugin's values do.
 struct RenderSettings

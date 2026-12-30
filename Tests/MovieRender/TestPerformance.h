@@ -125,7 +125,7 @@ inline Pictures drawPictures(
     while (picture.getNextFrame() < picture.getNumFrames())
     {
         if (!eacp::Threads::runEventLoopUntil(
-                [&] { return picture.prepareNextFrame(); }, eacp::Time::MS {60000}))
+                [&] { return picture.prepareNextFrame(); }, longestSceneLoad))
             throw std::runtime_error("The scene did not load");
 
         pictures.push_back(picture.drawNextFrame());
@@ -166,8 +166,9 @@ inline std::string renderMovie(const MovieOptions& options)
     auto result = std::string {"running"};
     auto render =
         MovieRender {options, [&](const std::string& error) { result = error; }};
-    eacp::Threads::runEventLoopUntil([&] { return !render.isRunning(); },
-                                     eacp::Time::MS {120000});
+    eacp::Threads::runEventLoopUntil(
+        [&] { return !render.isRunning(); },
+        eacp::Time::MS {longestSceneLoad.count + 120000});
     return result;
 }
 

@@ -18,7 +18,7 @@ using eacp::Time::Stopwatch;
 // What the event loop gets between two slices, at least.
 constexpr auto betweenSlices = MS {2};
 
-constexpr auto longestLoad = 60000.0;
+constexpr auto longestLoad = static_cast<double>(longestSceneLoad.count);
 constexpr auto longestEncoderPause = 20000.0;
 
 constexpr auto cannotWrite = "The movie could not be written. The disk may be full.";

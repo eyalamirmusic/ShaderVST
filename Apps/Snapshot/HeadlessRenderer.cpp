@@ -11,7 +11,6 @@ namespace ShaderVST
 {
 namespace
 {
-constexpr auto longestLoad = eacp::Time::MS {60000};
 constexpr auto sampleRate = 48000.0;
 constexpr auto framesPerSecond = 60;
 } // namespace
@@ -77,8 +76,8 @@ void HeadlessRenderer::waitUntil(bool (Renderer::*isDone)() const)
 
     // Scenes load on this thread's timers.
     if (!eacp::Threads::runEventLoopUntil([&] { return ((*renderer).*isDone)(); },
-                                          longestLoad))
-        throw std::runtime_error("The scene is still loading after a minute: "
+                                          longestSceneLoad))
+        throw std::runtime_error("The scene took too long to load: "
                                  + std::string {scene.id});
 }
 
