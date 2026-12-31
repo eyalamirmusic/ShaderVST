@@ -29,7 +29,8 @@ double findLoudest(const MovieSound& sound)
 {
     auto loudest = std::ranges::max_element(
         sound.samples, {}, [](float sample) { return std::abs(sample); });
-    return static_cast<double>(loudest - sound.samples.begin()) / sound.sampleRate;
+    return sound.startSeconds
+           + static_cast<double>(loudest - sound.samples.begin()) / sound.sampleRate;
 }
 
 void checkClick(double sampleRate, int numChannels)

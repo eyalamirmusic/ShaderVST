@@ -27,15 +27,17 @@ if (SHADERVST_HAS_FILE_SIZE_LIMIT)
 endif ()
 
 # eacp decodes no sound.
-find_library(SHADERVST_AUDIO_TOOLBOX AudioToolbox)
-mark_as_advanced(SHADERVST_AUDIO_TOOLBOX)
+find_library(SHADERVST_AV_FOUNDATION AVFoundation)
+mark_as_advanced(SHADERVST_AV_FOUNDATION)
 
-if (SHADERVST_AUDIO_TOOLBOX)
+if (SHADERVST_AV_FOUNDATION)
     target_sources(ShaderVSTMovieRenderTests PRIVATE
-            MovieSound.cpp
+            MovieSound.mm
             MovieSoundTests.cpp
+            SoundEdit.cpp
             TransparentMovieTests.cpp)
     target_link_libraries(ShaderVSTMovieRenderTests PRIVATE
-            "${SHADERVST_AUDIO_TOOLBOX}"
-            "-framework CoreFoundation")
+            "${SHADERVST_AV_FOUNDATION}"
+            "-framework CoreMedia"
+            "-framework Foundation")
 endif ()

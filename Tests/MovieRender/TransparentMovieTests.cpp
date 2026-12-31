@@ -1,11 +1,13 @@
 #include "../Common/MovieFrames.h"
 #include "MovieSound.h"
+#include "SoundEdit.h"
 #include "TestPerformance.h"
 
 #include <Visualizer/SoundPackets.h>
 
 #include <eacp/Core/Utils/File.h>
 #include <eacp/Video/Demux/Mp4Demuxer.h>
+#include <eacp/Video/Encoder.h>
 
 #include <NanoTest/NanoTest.h>
 
@@ -127,22 +129,142 @@ void print(const char* what, const Difference& difference, std::uint64_t fileSiz
               << " bytes" << std::endl;
 }
 
-double getLength(const MovieSound& sound)
+// Empty if the file says where its sound starts, and a player presents it with the
+// picture and for a second. Players differ in what they guess for a file that says
+// nothing, so that is a fault even if this one guesses right.
+std::string findSoundFault(const eacp::FilePath& movie)
 {
-    return static_cast<double>(sound.samples.size()) / sound.sampleRate;
-}
+    constexpr auto pictureSeconds = 1.0 / 60.0;
+    auto edit = readSoundEdit(movie);
 
-// Where it starts tells sound that was lost from what AAC adds before it, which a
-// reader should leave out.
-void print(const MovieSound& sound, std::int64_t numPackets)
-{
+    if (!edit)
+        return "The file does not say where its sound starts.";
+
+    auto sound = readMovieSound(movie);
+
+    if (sound.samples.empty())
+        return "The sound cannot be read.";
+
     auto isHeard = [](float sample) { return std::abs(sample) > 0.02f; };
     auto first = std::ranges::find_if(sound.samples, isHeard);
+    auto silence =
+        static_cast<double>(first - sound.samples.begin()) / sound.sampleRate;
+    auto start = sound.startSeconds + silence;
+    auto length = static_cast<double>(sound.samples.size()) / sound.sampleRate;
 
-    std::cout << "  sound of " << getLength(sound) << " s: " << sound.samples.size()
-              << " samples at " << sound.sampleRate << " Hz from " << numPackets
-              << " packets, heard from sample " << first - sound.samples.begin()
-              << std::endl;
+    std::cout << "  the file starts its sound at sample " << edit->firstSample
+              << " of " << countSoundPackets(movie) * soundPacketSize
+              << "; a player hears it from " << start << " s and gets " << length
+              << " s, " << sound.samples.size() << " samples at " << sound.sampleRate
+              << " Hz" << std::endl;
+
+    if (std::abs(start) >= pictureSeconds)
+        return "The sound starts " + std::to_string(start) + " s after the picture.";
+
+    if (std::abs(length - 1.0) >= pictureSeconds)
+        return "The sound lasts " + std::to_string(length) + " s instead of 1 s.";
+
+    return {};
+}
+
+bool hasSoundInTime(const eacp::FilePath& movie)
+{
+    auto fault = findSoundFault(movie);
+
+    if (!fault.empty())
+        std::cout << "  " << fault << std::endl;
+
+    return fault.empty();
+}
+
+int toLevel(float alpha)
+{
+    return static_cast<int>(std::lround(alpha * 255.f));
+}
+
+// Prints the lowest level of alpha, from 0 to 255, and how much is not solid.
+int getLowestLevel(const char* what, const Image& image)
+{
+    auto lowest = 255;
+    auto numBelow = 0;
+
+    for (auto y = 0; y < image.height(); ++y)
+        for (auto x = 0; x < image.width(); ++x)
+        {
+            auto level = toLevel(image.at(x, y).a);
+            lowest = std::min(lowest, level);
+            numBelow += level < 255 ? 1 : 0;
+        }
+
+    std::cout << "  " << what << ": lowest alpha " << lowest << " of 255, "
+              << numBelow << " of " << image.width() * image.height()
+              << " pixels below 255" << std::endl;
+    return image.isValid() ? lowest : 0;
+}
+
+// Apple's encoders turn a solid picture's alpha of 255 into 253 at their lowest
+// quality for alpha, and into 254 or 255 at others. One more is for encoders not
+// measured.
+constexpr auto lowestSolidLevel = 255 - 3;
+
+bool looksSolid(const Image& decoded)
+{
+    return getLowestLevel("decoded", decoded) >= lowestSolidLevel;
+}
+
+bool staysSolid(const TestPerformance& performance)
+{
+    auto studio = Studio {performance};
+    auto movie = studio.render(clearMovie);
+    auto drawn = drawPictures(studio.options.performance, clearMovie).back();
+    auto isDrawnSolid = getLowestLevel("drawn", drawn) == 255;
+    return looksSolid(movie.last) && isDrawnSolid && movie.count == 60;
+}
+
+// Grey, with a square in it that is a little less solid.
+Image makePictureWithHole(int holeLevel)
+{
+    constexpr auto holeSize = 16;
+    auto pixels =
+        eacp::Graphics::ImageData(clearMovie.width * clearMovie.height * 4);
+    auto* pixel = pixels.data();
+
+    for (auto y = 0; y < clearMovie.height; ++y)
+        for (auto x = 0; x < clearMovie.width; ++x, pixel += 4)
+        {
+            auto isHole = x / holeSize == 10 && y / holeSize == 5;
+            std::fill_n(pixel, 3, std::uint8_t {128});
+            pixel[3] = static_cast<std::uint8_t>(isHole ? holeLevel : 255);
+        }
+
+    return {clearMovie.width, clearMovie.height, std::move(pixels)};
+}
+
+// As a movie of one second shows it.
+Image encodeAndDecode(const Image& picture)
+{
+    auto folder = TestFolder {};
+    auto path = folder / "Picture.mov";
+    auto encoder = eacp::Video::makeEncoder();
+    auto video = eacp::Video::VideoSpec {};
+    video.width = picture.width();
+    video.height = picture.height();
+    video.bitrate = 1000000;
+    video.codec = eacp::Video::VideoCodec::HevcWithAlpha;
+    check(encoder->begin(path, {.video = video}));
+
+    for (auto n = 0; n < video.fps; ++n)
+    {
+        encoder->waitUntilReady(eacp::Time::MS {10000});
+        encoder->appendImage(picture, static_cast<double>(n) / video.fps);
+    }
+
+    auto isFinished = false;
+    auto finished = encoder->finish();
+    finished.then([&] { isFinished = true; });
+    eacp::Threads::runEventLoopUntil([&] { return isFinished; },
+                                     eacp::Time::MS {60000});
+    return decode(path).last;
 }
 } // namespace
 
@@ -189,11 +311,20 @@ auto tClear = test("TransparentMovie/showsOnlyTheVisual") = []
           < 0.001);
 
     auto sound = readMovieSound(studio.options.movie);
-    print(sound, countSoundPackets(studio.options.movie));
     check(sound.numChannels == 2);
-    check(std::abs(getLength(sound) - 1.0) < 1.0 / 60.0);
     check(std::ranges::any_of(sound.samples,
                               [](float sample) { return sample > 0.1f; }));
+    check(hasSoundInTime(studio.options.movie));
+
+    auto late = studio.folder / "Late.mov";
+    check(eacp::Files::copyFile(studio.options.movie, late));
+    playFromFirstSample(late);
+    check(!hasSoundInTime(late));
+
+    auto unsaid = studio.folder / "Unsaid.mov";
+    check(eacp::Files::copyFile(studio.options.movie, unsaid));
+    removeSoundEdit(unsaid);
+    check(!hasSoundInTime(unsaid));
 };
 
 auto tFileSize = test("TransparentMovie/isAboutAsLargeAsTheUsualOne") = []
@@ -221,9 +352,16 @@ auto tSolid = test("TransparentMovie/keepsASolidVisualSolid") = []
     if (!canWriteTransparent())
         return;
 
-    auto movie = Studio {{.scene = "tunnel"}}.render(clearMovie);
-    check(movie.count == 60);
-    check(findAlphaRange(movie.last).lowest == 1.f);
+    check(staysSolid({.scene = "tunnel"}));
+};
+
+auto tHole = test("TransparentMovie/showsAFaintHole") = []
+{
+    if (!canWriteTransparent())
+        return;
+
+    check(looksSolid(encodeAndDecode(makePictureWithHole(255))));
+    check(!looksSolid(encodeAndDecode(makePictureWithHole(240))));
 };
 
 auto tSwitch = test("TransparentMovie/followsTheVisuals") = []
@@ -237,8 +375,7 @@ auto tSwitch = test("TransparentMovie/followsTheVisuals") = []
     check(hasClearCorners(toClear.render(clearMovie).last));
 
     change.text = "tunnel";
-    auto toSolid = Studio {{.scene = "spectrum", .changes = {change}}};
-    check(findAlphaRange(toSolid.render(clearMovie).last).lowest == 1.f);
+    check(staysSolid({.scene = "spectrum", .changes = {change}}));
 };
 
 auto tExtension = test("TransparentMovie/needsItsOwnTypeOfFile") = []
