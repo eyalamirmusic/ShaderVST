@@ -2,6 +2,8 @@
 #include "MovieSound.h"
 #include "TestPerformance.h"
 
+#include <Visualizer/SoundPackets.h>
+
 #include <eacp/Core/Utils/File.h>
 #include <eacp/Video/Demux/Mp4Demuxer.h>
 
@@ -124,6 +126,24 @@ void print(const char* what, const Difference& difference, std::uint64_t fileSiz
               << ", alpha by " << difference.alpha << " of 255, " << fileSize
               << " bytes" << std::endl;
 }
+
+double getLength(const MovieSound& sound)
+{
+    return static_cast<double>(sound.samples.size()) / sound.sampleRate;
+}
+
+// Where it starts tells sound that was lost from what AAC adds before it, which a
+// reader should leave out.
+void print(const MovieSound& sound, std::int64_t numPackets)
+{
+    auto isHeard = [](float sample) { return std::abs(sample) > 0.02f; };
+    auto first = std::ranges::find_if(sound.samples, isHeard);
+
+    std::cout << "  sound of " << getLength(sound) << " s: " << sound.samples.size()
+              << " samples at " << sound.sampleRate << " Hz from " << numPackets
+              << " packets, heard from sample " << first - sound.samples.begin()
+              << std::endl;
+}
 } // namespace
 
 auto tClear = test("TransparentMovie/showsOnlyTheVisual") = []
@@ -169,9 +189,9 @@ auto tClear = test("TransparentMovie/showsOnlyTheVisual") = []
           < 0.001);
 
     auto sound = readMovieSound(studio.options.movie);
-    auto length = static_cast<double>(sound.samples.size()) / sound.sampleRate;
+    print(sound, countSoundPackets(studio.options.movie));
     check(sound.numChannels == 2);
-    check(std::abs(length - 1.0) < 1.0 / 60.0);
+    check(std::abs(getLength(sound) - 1.0) < 1.0 / 60.0);
     check(std::ranges::any_of(sound.samples,
                               [](float sample) { return sample > 0.1f; }));
 };
